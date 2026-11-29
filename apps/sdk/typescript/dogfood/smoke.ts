@@ -26,7 +26,7 @@
  *   - OTLP path (`run`/`runTraced`/`spanAsync`/`record`, since MHQ-482):
  *     every `ExportResult` must be SUCCESS. This catches a payload the
  *     endpoint refuses. It does NOT catch a value the endpoint accepts and
- *     then silently reinterprets — an unrecognised `morse.span_type` falls
+ *     then silently reinterprets — an unrecognised `amund.span_type` falls
  *     through `_map_span_type` and is stored as `custom` (MHQ-1014).
  *   - Span types (scenario 2e): asserted deliberately on the legacy JSON
  *     path, the only one where the server validates `type` against its
@@ -373,6 +373,32 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  // 1b. Harness identity (H2-C5, harness-telemetry v1). Goes over OTLP like 1 (the
+  //     export must succeed, validated via `otlpResults`), and the declared fields
+  //     must be on the built trace: falsifiable offline, goes red if buildTraceDict
+  //     or the OTLP mapper stops carrying them.
+  morse.run(
+    {
+      agentName: "smoke-harness",
+      harnessHash: "a".repeat(64),
+      harnessVersion: "smoke-r1",
+      harnessChannelsChanged: ["prompt", "skill"],
+      harnessRunRole: "probe",
+    },
+    () => "done",
+  );
+  const harnessTrace = (
+    morse._getLastTraceForTesting() as { trace?: Record<string, unknown> } | null
+  )?.trace;
+  if (
+    harnessTrace?.harness_hash !== "a".repeat(64) ||
+    harnessTrace?.harness_run_role !== "probe" ||
+    JSON.stringify(harnessTrace?.harness_channels_changed) !== '["prompt","skill"]'
+  ) {
+    console.error("[smoke] ❌ harness_* fields missing from the built trace payload", harnessTrace);
+    process.exit(1);
+  }
+
   // 2. `runTraced` with nested `spanAsync` covering all common span types.
   //    Also OTLP — validated via `otlpResults` below.
   //
@@ -499,8 +525,8 @@ async function main(): Promise<void> {
 
   // 2g. Attribution fields (MHQ-1275, ATTR-01/04): record keys, agent version and
   //     prompt references. Rides OTLP, so the engine's `ExportResult`s below prove
-  //     the endpoint accepts the new `morse.record_key.*` / `morse.agent_version` /
-  //     `morse.prompt.*` attributes. What THIS block adds is the half OTLP cannot
+  //     the endpoint accepts the new `amund.record_key.*` / `amund.agent_version` /
+  //     `amund.prompt.*` attributes. What THIS block adds is the half OTLP cannot
   //     show: the endpoint returns 200 whether or not the SDK sent the fields, so the
   //     built trace dict is read back and every field must be on it. Storage fidelity
   //     is asserted server-side (apps/api/tests/traces/test_attribution_*.py).
