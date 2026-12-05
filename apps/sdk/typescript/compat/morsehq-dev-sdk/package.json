@@ -1,6 +1,6 @@
 {
   "name": "@morsehq-dev/sdk",
-  "version": "0.8.1-rc.1",
+  "version": "0.8.1-rc.2",
   "description": "Deprecated: Morse is now Amund. This package re-exports @amundai/sdk; install @amundai/sdk instead.",
   "license": "MIT",
   "homepage": "https://amundai.com",
