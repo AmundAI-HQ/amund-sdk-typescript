@@ -12,7 +12,14 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
-### Changed (track-only, not published): OTLP attributes move from `morse.*` to `amund.*` (MHQ-1951)
+## [0.9.0] — 2026-12-05
+
+First stable release as `@amundai/sdk`. Breaking for anything that reads the SDK's exported OTLP spans:
+the `morse.*` attribute keys became `amund.*` (first section below). The server accepts both, so
+older SDKs keep working and no server change is needed. The 0.8.1 release candidates carried the
+same changes.
+
+### Changed: OTLP attributes move from `morse.*` to `amund.*` (MHQ-1951)
 
 Founder decision 2026-11-27. Every OTLP span and resource attribute the SDK emitted under `morse.*`
 is now emitted under `amund.*` with the same suffix. **Only `amund.*` is emitted: there is no double
@@ -53,7 +60,7 @@ that carry source and framework before they are mapped onto `amund.source` / `am
 `X-Morse-*` headers and the `morse-typescript` tracer name. Anything that reads the old keys from the
 SDK's exported spans (custom collectors, dashboards) must switch to the new ones.
 
-### Added (track-only, not published): harness identity fields (harness-telemetry v1, H2-C5, MHQ-1951)
+### Added: harness identity fields (harness-telemetry v1, H2-C5, MHQ-1951)
 
 - Optional `harnessHash`, `harnessVersion`, `harnessChannelsChanged`, `harnessChannelsIncomplete`,
   `harnessParentHash` and `harnessRunRole` on `init()` and `run()` (a run value overrides the init value,
@@ -62,8 +69,7 @@ SDK's exported spans (custom collectors, dashboards) must switch to the new ones
   unknown channel items are dropped one by one (valid ones kept, `harnessChannelsIncomplete` set).
 - `computeHarnessHash(paths, { root? })` (Node) implements `file_set_hash` from the frozen contract;
   it returns `undefined` with a warning where `fs` is unavailable.
-- Nothing changes on the wire when these options are not used. Not released: this lives on the
-  `feat/harness2-afdo-cpso` track branch.
+- Nothing changes on the wire when these options are not used. Released in 0.9.0.
 
 ### Changed — published as `@amundai/sdk` (Morse is now Amund)
 
