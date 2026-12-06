@@ -1,6 +1,6 @@
 name: SDK TS contract dogfood
 
-# Ported from the retired MorseAI-HQ/morse-ai monorepo
+# Ported from the retired AmundAI-HQ/morse-ai monorepo
 # (.github/workflows/sdk-ts-contract-dogfood.yml).
 #
 # Wire-format contract check: catches the class of bug where the TS SDK
@@ -114,6 +114,6 @@ jobs:
             echo ""
             echo "Fix path: update apps/sdk/typescript/src/_internal/tracing.ts"
             echo "(buildTraceDict / span builder) to match the backend trace ingest"
-            echo "schema in MorseAI-HQ/morse-api (apps/api/apps/traces/schemas.py), then add a"
+            echo "schema in AmundAI-HQ/amund-api (apps/api/apps/traces/schemas.py), then add a"
             echo "smoke scenario in apps/sdk/typescript/dogfood/smoke.ts covering the new field."
           } >> "$GITHUB_STEP_SUMMARY"
