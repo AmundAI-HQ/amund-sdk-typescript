@@ -1,6 +1,6 @@
 {
   "name": "@amundai/sdk",
-  "version": "0.10.0",
+  "version": "0.11.0-rc.1",
   "description": "Amund SDK: unified observability for AI agents and infrastructure. One SDK.",
   "license": "MIT",
   "homepage": "https://amundai.com",
