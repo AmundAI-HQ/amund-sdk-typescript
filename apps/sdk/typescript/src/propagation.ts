@@ -14,12 +14,23 @@
  *   https://www.w3.org/TR/trace-context/
  */
 
+import { trace as traceApi } from "@opentelemetry/api";
+
+import {
+  MAX_RECORD_KEYS,
+  normalizeProcessId,
+  normalizeRecordKey,
+  safeEntries,
+} from "./_internal/attribution";
 import { readSdkEnv } from "./_internal/env";
 import { getEngine as getOtelEngine } from "./_internal/otel-provider";
 import { otelSpanIdFor } from "./_internal/span-ids";
-import { getActiveTraceState } from "./_internal/tracing";
+import { getActiveTraceState, linkRecord, setProcessId } from "./_internal/tracing";
 
 export const W3C_TRACEPARENT_HEADER = "traceparent";
+export const W3C_BAGGAGE_HEADER = "baggage";
+export const BAGGAGE_PROCESS_ID_KEY = "amund.process_id";
+export const BAGGAGE_RECORD_KEY_PREFIX = "amund.record_key.";
 export const W3C_VERSION = "00";
 export const W3C_FLAGS_SAMPLED = "01";
 export const W3C_FLAGS_NOT_SAMPLED = "00";
@@ -225,6 +236,232 @@ export function injectIntoRequestInit(init?: RequestInit): RequestInit {
 }
 
 /* ------------------------------------------------------------------------ */
+/*  Opt-in W3C Baggage propagation (privacy-safe: NEVER auto-attached)      */
+/* ------------------------------------------------------------------------ */
+
+/** Explicit payload for `injectProcessBaggage()`. */
+export interface ProcessBaggageOptions {
+  /** Business process id (`amund.process_id`). Defaults to the active run's `processId`. */
+  processId?: string;
+  /**
+   * Business record keys (`amund.record_key.<type>`). Defaults to the active
+   * run's linked record keys when omitted; pass `{}` to suppress them.
+   */
+  recordKeys?: Record<string, string | number>;
+}
+
+/** Extracted Amund process context from a W3C `baggage` header. */
+export interface ExtractedProcessBaggage {
+  processId?: string;
+  recordKeys: Record<string, string>;
+}
+
+/** Options for `extractProcessBaggage()`. */
+export interface ExtractProcessBaggageOptions {
+  /**
+   * Default `true`: when called inside an active run, automatically calls
+   * `linkRecord(keyType, keyValue)` for each extracted key and stamps
+   * `amund.process_id` on the run/span. Pass `false` to parse without side effects.
+   */
+  apply?: boolean;
+}
+
+function safeDecodeBaggageValue(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function parseBaggageMembers(header: string): Array<[string, string]> {
+  const members: Array<[string, string]> = [];
+  for (const rawMember of header.split(",")) {
+    const trimmed = rawMember.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    if (!key) continue;
+    members.push([key, trimmed]);
+  }
+  return members;
+}
+
+/**
+ * Explicitly inject Amund process context (`amund.process_id` and
+ * `amund.record_key.<type>`) into a W3C `baggage` header.
+ *
+ * **Privacy-safe opt-in only:** Amund NEVER auto-attaches `baggage` to outbound
+ * HTTP/LLM/MCP/A2A requests because W3C `baggage` propagates to downstream
+ * third-party services. Call this helper only on trusted internal hops where
+ * propagating business record IDs is intentional.
+ *
+ * Preserves unrelated `baggage` entries already present in `headers`.
+ * Mutates and returns `headers`; no-op if neither a valid `processId` nor any
+ * valid `recordKeys` are available.
+ */
+export function injectProcessBaggage<T extends HeadersLike>(
+  headers: T,
+  options?: ProcessBaggageOptions,
+): T {
+  const active = getActiveTraceState();
+
+  const processId =
+    options?.processId !== undefined ? normalizeProcessId(options.processId) : active?.processId;
+
+  const rawKeys =
+    options?.recordKeys !== undefined
+      ? safeEntries(options.recordKeys)
+      : active?.recordKeys
+        ? Object.entries(active.recordKeys)
+        : [];
+
+  const cleanKeys: Array<[string, string]> = [];
+  const seenKeyTypes = new Set<string>();
+  for (const [k, v] of rawKeys) {
+    const norm = normalizeRecordKey(k, v);
+    if (norm === null) continue;
+    const [keyType, keyValue] = norm;
+    if (!seenKeyTypes.has(keyType) && seenKeyTypes.size >= MAX_RECORD_KEYS) continue;
+    seenKeyTypes.add(keyType);
+    const existingIdx = cleanKeys.findIndex(([t]) => t === keyType);
+    if (existingIdx >= 0) {
+      cleanKeys[existingIdx] = [keyType, keyValue];
+    } else {
+      cleanKeys.push([keyType, keyValue]);
+    }
+  }
+
+  if (!processId && cleanKeys.length === 0) {
+    return headers;
+  }
+
+  const updates = new Map<string, string>();
+  if (processId) {
+    updates.set(
+      BAGGAGE_PROCESS_ID_KEY,
+      `${BAGGAGE_PROCESS_ID_KEY}=${encodeURIComponent(processId)}`,
+    );
+  }
+  for (const [keyType, keyValue] of cleanKeys) {
+    const baggageKey = `${BAGGAGE_RECORD_KEY_PREFIX}${keyType}`;
+    updates.set(baggageKey, `${baggageKey}=${encodeURIComponent(keyValue)}`);
+  }
+
+  const existingHeader = getHeader(headers, W3C_BAGGAGE_HEADER);
+  const existingMembers = existingHeader ? parseBaggageMembers(existingHeader) : [];
+  const outMembers: string[] = [];
+  const written = new Set<string>();
+
+  for (const [key, rawMember] of existingMembers) {
+    const replacement = updates.get(key);
+    if (replacement !== undefined) {
+      if (!written.has(key)) {
+        outMembers.push(replacement);
+        written.add(key);
+      }
+    } else {
+      outMembers.push(rawMember);
+    }
+  }
+  for (const [key, encoded] of updates) {
+    if (!written.has(key)) {
+      outMembers.push(encoded);
+      written.add(key);
+    }
+  }
+
+  setHeaderCaseInsensitive(headers, W3C_BAGGAGE_HEADER, outMembers.join(","));
+  return headers;
+}
+
+/**
+ * Extract Amund process context (`amund.process_id` and
+ * `amund.record_key.<type>`) from an incoming W3C `baggage` header.
+ *
+ * When called inside an active receiving agent run (and `options?.apply !== false`),
+ * automatically calls `linkRecord(keyType, keyValue)` for each extracted key and
+ * stamps `amund.process_id` on the active run/span so OTLP ingest picks it up
+ * natively.
+ *
+ * Returns `{ processId?, recordKeys }` or `null` if no valid Amund baggage
+ * entries were found. Never throws.
+ */
+export function extractProcessBaggage(
+  headers: HeadersLike | string | null | undefined,
+  options?: ExtractProcessBaggageOptions,
+): ExtractedProcessBaggage | null {
+  if (headers === null || headers === undefined) return null;
+  const raw = typeof headers === "string" ? headers : getHeader(headers, W3C_BAGGAGE_HEADER);
+  if (!raw) return null;
+
+  let processId: string | undefined;
+  const recordKeys: Record<string, string> = {};
+  let keyCount = 0;
+
+  for (const rawMember of raw.split(",")) {
+    const trimmed = rawMember.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const rest = trimmed.slice(eq + 1);
+    const semi = rest.indexOf(";");
+    const rawValue = (semi >= 0 ? rest.slice(0, semi) : rest).trim();
+    const decoded = safeDecodeBaggageValue(rawValue);
+
+    if (key === BAGGAGE_PROCESS_ID_KEY) {
+      const normalized = normalizeProcessId(decoded);
+      if (normalized !== undefined) processId = normalized;
+    } else if (key.startsWith(BAGGAGE_RECORD_KEY_PREFIX)) {
+      const keyType = key.slice(BAGGAGE_RECORD_KEY_PREFIX.length);
+      const norm = normalizeRecordKey(keyType, decoded);
+      if (norm !== null) {
+        const [cleanType, cleanValue] = norm;
+        if (cleanType in recordKeys || keyCount < MAX_RECORD_KEYS) {
+          if (!(cleanType in recordKeys)) keyCount += 1;
+          recordKeys[cleanType] = cleanValue;
+        }
+      }
+    }
+  }
+
+  if (processId === undefined && keyCount === 0) {
+    return null;
+  }
+
+  if (options?.apply !== false) {
+    const active = getActiveTraceState();
+    if (active !== null) {
+      for (const [keyType, keyValue] of Object.entries(recordKeys)) {
+        linkRecord(keyType, keyValue);
+      }
+      if (processId !== undefined) {
+        setProcessId(processId);
+      }
+    }
+    try {
+      const otelSpan = traceApi.getActiveSpan();
+      if (otelSpan && otelSpan.isRecording()) {
+        if (processId !== undefined) {
+          otelSpan.setAttribute(BAGGAGE_PROCESS_ID_KEY, processId);
+        }
+        if (active === null) {
+          for (const [keyType, keyValue] of Object.entries(recordKeys)) {
+            otelSpan.setAttribute(`${BAGGAGE_RECORD_KEY_PREFIX}${keyType}`, keyValue);
+          }
+        }
+      }
+    } catch {
+      // active OTel span stamping is best-effort; never break host code
+    }
+  }
+
+  return processId !== undefined ? { processId, recordKeys } : { recordKeys };
+}
+
+/* ------------------------------------------------------------------------ */
 /*  Header polymorphism helpers                                              */
 /* ------------------------------------------------------------------------ */
 
@@ -271,4 +508,25 @@ function setHeader(headers: HeadersLike, name: string, value: string): void {
     return;
   }
   (headers as Record<string, string>)[name] = value;
+}
+
+function setHeaderCaseInsensitive(headers: HeadersLike, name: string, value: string): void {
+  if (headers instanceof Headers) {
+    headers.set(name, value);
+    return;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const maybeSet = (headers as any).set;
+  if (typeof maybeSet === "function") {
+    maybeSet.call(headers, name, value);
+    return;
+  }
+  const dict = headers as Record<string, unknown>;
+  const lower = name.toLowerCase();
+  for (const k of Object.keys(dict)) {
+    if (k.toLowerCase() === lower && k !== name) {
+      delete dict[k];
+    }
+  }
+  dict[name] = value;
 }

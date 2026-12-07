@@ -905,6 +905,10 @@ function spanDictToOtelAttributes(
     for (const [type, value] of safeEntries(traceDict.record_keys)) {
       if (typeof value === "string" && value) attrs[`amund.record_key.${type}`] = value;
     }
+    const processId = traceDict.process_id;
+    if (typeof processId === "string" && processId) {
+      attrs["amund.process_id"] = processId;
+    }
     // ATTR-04: the declared agent version rides the root span (server: first value wins).
     const agentVersion = traceDict.agent_version;
     if (typeof agentVersion === "string" && agentVersion) {

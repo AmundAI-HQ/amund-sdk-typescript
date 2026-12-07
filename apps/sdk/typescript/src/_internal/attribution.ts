@@ -13,6 +13,7 @@
 export const MAX_RECORD_KEYS = 20;
 export const MAX_PROMPT_REFS = 20;
 export const MAX_AGENT_VERSION_LENGTH = 128;
+export const MAX_PROCESS_ID_LENGTH = 128;
 export const MAX_PROMPT_NAME_LENGTH = 255;
 export const MAX_RECORD_KEY_VALUE_LENGTH = 256;
 
@@ -128,6 +129,14 @@ export function normalizeAgentVersion(v: unknown): string | undefined {
   const raw = plainToString(v);
   if (raw === null) return undefined;
   const s = raw.trim().slice(0, MAX_AGENT_VERSION_LENGTH);
+  return s.length > 0 ? s : undefined;
+}
+
+/** Trim and truncate to 128; empty or non-string/number yields undefined. */
+export function normalizeProcessId(v: unknown): string | undefined {
+  const raw = plainToString(v);
+  if (raw === null) return undefined;
+  const s = raw.trim().slice(0, MAX_PROCESS_ID_LENGTH);
   return s.length > 0 ? s : undefined;
 }
 
