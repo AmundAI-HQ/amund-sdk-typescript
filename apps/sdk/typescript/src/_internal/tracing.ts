@@ -55,6 +55,7 @@ import {
   addPromptRef,
   mergeRecordKeys,
   normalizeAgentVersion,
+  normalizeProcessId,
   normalizePromptRef,
   safeEntries,
   warnPromptRejected,
@@ -121,6 +122,7 @@ export interface TraceState {
   // prompt references. Already normalised (see `attribution.ts`) — buildTraceDict
   // and the OTLP mapper copy them out verbatim.
   recordKeys?: Record<string, string>;
+  processId?: string;
   agentVersion?: string;
   // H2-C5 (harness-telemetry v1): validated + merged (client default, then run()
   // options) wire fields. Undefined when nothing was declared (zero overhead).
@@ -449,6 +451,7 @@ function buildTraceDict(
   if (state.recordKeys && Object.keys(state.recordKeys).length > 0) {
     trace.record_keys = { ...state.recordKeys };
   }
+  if (state.processId) trace.process_id = state.processId;
   if (state.agentVersion) trace.agent_version = state.agentVersion;
   // H2-C5: harness_* keys only when declared; absent traces keep their exact payload.
   if (state.harness) Object.assign(trace, state.harness);
@@ -631,6 +634,12 @@ export interface RunOptions extends HarnessOptions {
    */
   recordKeys?: Record<string, string | number>;
   /**
+   * Optional business process identifier propagated across multi-agent hops
+   * (emitted as the OTLP root-span attribute `amund.process_id`).
+   * Mirrors Python's `run(process_id=...)`.
+   */
+  processId?: string;
+  /**
    * Version of the agent this run belongs to (ATTR-04), e.g. a release tag.
    * Overrides the `init({ agentVersion })` default for this run. Truncated to
    * 128 characters. Mirrors Python's `run(agent_version=...)`.
@@ -707,6 +716,8 @@ function startTrace(opts: RunOptions): {
       mergeRecordKeys(keys, safeEntries(opts.recordKeys));
       if (Object.keys(keys).length > 0) state.recordKeys = keys;
     }
+    const processId = normalizeProcessId(opts.processId);
+    if (processId !== undefined) state.processId = processId;
     const agentVersion = normalizeAgentVersion(opts.agentVersion) ?? _agentVersionDefault;
     if (agentVersion !== undefined) state.agentVersion = agentVersion;
     const harness = resolveTraceHarness(opts);
@@ -1043,6 +1054,22 @@ export function linkRecord(keyType: string, keyValue: string | number): void {
     mergeRecordKeys(state.recordKeys, [[keyType, keyValue]]);
   } catch (err) {
     report(err, { fingerprint: "amund.tracing.link_record" });
+  }
+}
+
+/**
+ * Stamp a business process id (`amund.process_id`) onto the active trace.
+ * Trimmed and capped at 128 characters; invalid/empty values are ignored.
+ * No-op outside an active trace; never throws.
+ */
+export function setProcessId(processId: string): void {
+  try {
+    const state = getActiveTraceState();
+    if (state === null) return;
+    const normalized = normalizeProcessId(processId);
+    if (normalized !== undefined) state.processId = normalized;
+  } catch (err) {
+    report(err, { fingerprint: "amund.tracing.set_process_id" });
   }
 }
 

@@ -77,6 +77,7 @@ import {
   setCaptureEndUser,
   setContext as _setContext,
   setOutcome as _setOutcome,
+  setProcessId as _setProcessId,
   setPrompt as _setPrompt,
   linkFetchedPrompt as _linkFetchedPrompt,
   setRedactionConfig,
@@ -115,6 +116,13 @@ import {
   type GetPromptResult,
 } from "./prompts";
 import {
+  sendRecordOutcomesByKey,
+  type RecordOutcomeByKeyBatchResult,
+  type RecordOutcomeByKeyEvent,
+  type RecordOutcomeByKeyOptions,
+  type RecordOutcomeByKeyResult,
+} from "./outcomes";
+import {
   buildTraceEntry,
   generateSpanId,
   generateTraceId,
@@ -129,13 +137,37 @@ export type { RunHandle, RunOptions, SpanHandle, SpanOptions };
 export type { QuotaState };
 export type { RedactionOptions, RedactionConfig } from "./_internal/redaction";
 export {
+  BAGGAGE_PROCESS_ID_KEY,
+  BAGGAGE_RECORD_KEY_PREFIX,
+  extractProcessBaggage,
   extractTraceparent,
   formatTraceparent,
+  injectProcessBaggage,
   injectTraceparent,
   injectIntoRequestInit,
+  W3C_BAGGAGE_HEADER,
   W3C_TRACEPARENT_HEADER,
 } from "./propagation";
+export type {
+  ExtractedProcessBaggage,
+  ExtractProcessBaggageOptions,
+  ProcessBaggageOptions,
+} from "./propagation";
 import { setPropagateDefault } from "./propagation";
+export {
+  DEFAULT_OUTCOME_SOURCE,
+  DEFAULT_OUTCOME_TIMEOUT_MS,
+  MAX_OUTCOME_EVENTS_PER_BATCH,
+  deriveRestBaseUrl,
+} from "./outcomes";
+export type {
+  RecordOutcomeByKeyBatchResult,
+  RecordOutcomeByKeyEvent,
+  RecordOutcomeByKeyOptions,
+  RecordOutcomeByKeyResult,
+  RecordOutcomeObservation,
+  RecordOutcomeState,
+} from "./outcomes";
 export {
   extractAnthropicSegments,
   instrumentAnthropic,
@@ -650,6 +682,67 @@ export function setOutcome(success: boolean, outcome?: string): void {
  */
 export function linkRecord(keyType: string, keyValue: string | number): void {
   _linkRecord(keyType, keyValue);
+}
+
+/**
+ * Stamp a business process id (`amund.process_id`) onto the active trace so
+ * OTLP ingest correlates multi-agent hops. No-op outside an active trace.
+ * Mirrors Python's `amund.set_process_id()`.
+ */
+export function setProcessId(processId: string): void {
+  _setProcessId(processId);
+}
+
+/**
+ * Report business outcome(s) asynchronously against a record key (`POST /api/v1/outcomes/by-key`).
+ *
+ * Accepts either a single event or an array of events (automatically chunked
+ * to at most 100 events per request). Every event carries `source: "sdk_by_key"`
+ * by default so audit trails distinguish SDK by-key reports from webhooks.
+ *
+ * Resolves `apiKey` from `options.apiKey`, `init({ apiKey })`, or `AMUND_API_KEY`,
+ * and derives the REST base URL from `options.endpoint`, `init({ endpoint })`,
+ * or `AMUND_ENDPOINT` (handling bare origins and full `/traces/batch` or
+ * `/v1/traces` ingest URLs).
+ *
+ * Non-invasive: returns `null` (never throws) when `AMUND_DISABLED` is set,
+ * no API key is configured, or the request fails. Mirrors Python's
+ * `amund.record_outcome_by_key()`.
+ */
+export function recordOutcomeByKey(
+  event: RecordOutcomeByKeyEvent,
+  options?: RecordOutcomeByKeyOptions,
+): Promise<RecordOutcomeByKeyResult | null>;
+export function recordOutcomeByKey(
+  events: readonly RecordOutcomeByKeyEvent[],
+  options?: RecordOutcomeByKeyOptions,
+): Promise<RecordOutcomeByKeyBatchResult | null>;
+export async function recordOutcomeByKey(
+  input: RecordOutcomeByKeyEvent | readonly RecordOutcomeByKeyEvent[],
+  options: RecordOutcomeByKeyOptions = {},
+): Promise<RecordOutcomeByKeyResult | RecordOutcomeByKeyBatchResult | null> {
+  try {
+    if (readIsDisabled()) return null;
+    const apiKey = options.apiKey ?? singleton?.apiKey ?? readApiKeyFromEnv();
+    if (!apiKey) {
+      if (!noApiKeyWarningEmitted) {
+        logger(
+          "warn",
+          "amund: not initialized — set AMUND_API_KEY or call amund.init({ apiKey }) (this warning prints once per process; SDK calls are silent no-ops)",
+        );
+        noApiKeyWarningEmitted = true;
+      }
+      return null;
+    }
+    const endpoint = options.endpoint ?? singleton?.endpoint ?? resolveEndpoint();
+    return await sendRecordOutcomesByKey(endpoint, apiKey, input, {
+      dryRun: options.dryRun,
+      timeoutMs: options.timeoutMs,
+    });
+  } catch (err) {
+    report(err, { fingerprint: "amund.record_outcome_by_key" });
+    return null;
+  }
 }
 
 /**
