@@ -26,7 +26,7 @@
  *
  * Attribute shape — no translation layer needed
  * ----------------------------------------------
- * Unlike `otel-provider.ts::emitTraceEntry` (which translates Morse's own
+ * Unlike `otel-provider.ts::emitTraceEntry` (which translates Amund's own
  * `SpanData` dicts into `morse.*`/`gen_ai.*`-namespaced OTel attributes because
  * THAT data has no OTel-native shape), these instrumentation packages
  * build real OTel spans directly and already emit the current stable OTel
@@ -51,21 +51,21 @@
  * constructing/registering them is always safe even when the target driver
  * isn't installed in the host app: the hook simply never fires.
  *
- * Correlation with `morse.span()` / `morse.run()`
+ * Correlation with `amund.span()` / `amund.run()`
  * -------------------------------------------------
  * These instrumentations read OTel's GLOBAL `context.active()` to find
  * their parent span. `tracing.ts`'s `runSync`/`runAsync`/`spanSync`/
  * `spanAsync` now set that global active context to a synthetic
- * `SpanContext` carrying the current Morse trace id + span id for the
+ * `SpanContext` carrying the current Amund trace id + span id for the
  * duration of the wrapped callback (see `otel-provider.ts::withOtelSpanContext`)
- * — so a query made inside a `morse.span()` block nests under it via the
+ * — so a query made inside an `amund.span()` block nests under it via the
  * normal OTel parent/child mechanism, the same way it would in any other
  * OTel-instrumented Node app.
  *
  * Default-on since 0.7.0 (INFRACAP-01); `AMUND_CAPTURE_DB=0` /
  * `AMUND_CAPTURE_INFRA=0` opt out, mirroring Python's
  * `infra_capture.py::maybe_enable_from_env`. Nothing is recorded outside an
- * active Morse trace, and a trace keeps at most 200 db spans (INFRACAP-03/04).
+ * active Amund trace, and a trace keeps at most 200 db spans (INFRACAP-03/04).
  * Inline SQL literals are scrubbed at export (INFRACAP-05).
  */
 
@@ -110,7 +110,7 @@ export function registerDbInstrumentation(): boolean {
   disableDbCapture();
   try {
     const instrumentations = buildDbInstrumentations();
-    // INFRACAP-03/04: gate on an active Morse trace + per-trace cap. Without
+    // INFRACAP-03/04: gate on an active Amund trace + per-trace cap. Without
     // this the community instrumentations start an orphan root span for any
     // query made outside a trace and have no cap.
     const off = getEngine().registerInstrumentations(instrumentations, (provider) =>

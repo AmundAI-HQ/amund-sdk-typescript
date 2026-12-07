@@ -1,11 +1,11 @@
 # TS SDK dogfood scripts (Phase 13)
 
-Three single-shot scripts that exercise the new TS agent-SDK adapters against real LLM APIs and send traces to the Morse dev env. Internal validation (Phase A in `bizops/dogfood/oss-repo-landscape.md` §1) — finds JS-SDK bugs cheaply before the third-party showcase forks (Phase B) consume the adapters.
+Three single-shot scripts that exercise the new TS agent-SDK adapters against real LLM APIs and send traces to the Amund dev env. Internal validation (Phase A in `bizops/dogfood/oss-repo-landscape.md` §1) — finds JS-SDK bugs cheaply before the third-party showcase forks (Phase B) consume the adapters.
 
 ## Why these exist
 
 - The integration tests under `tests/agent-sdk/*/integration.test.ts` exercise the adapters against **mock** fixtures. These scripts exercise them against the **real** Anthropic / OpenAI / LangGraph SDKs.
-- Each script runs in <30 seconds and emits a small, predictable trace tree to the Morse dev env. You can re-run them on a cron to generate organic traffic.
+- Each script runs in <30 seconds and emits a small, predictable trace tree to the Amund dev env. You can re-run them on a cron to generate organic traffic.
 - Bugs the mock tests miss (timing, real-event ordering, SDK shape drift) surface here first.
 
 ## Prerequisites
@@ -17,7 +17,7 @@ Three single-shot scripts that exercise the new TS agent-SDK adapters against re
    export OPENAI_API_KEY=sk-...
    ```
 
-2. Morse dogfood org API key for the dev env:
+2. Amund dogfood org API key for the dev env:
 
    ```sh
    export AMUND_API_KEY=mhq_dev_...

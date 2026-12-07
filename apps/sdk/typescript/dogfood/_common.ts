@@ -3,7 +3,7 @@
  *
  * - Reads AMUND_API_KEY + AMUND_ENDPOINT (MORSE_* still accepted).
  * - Bails with a friendly message if a required env var is missing.
- * - Initializes the Morse SDK pointing at the dev env by default.
+ * - Initializes the Amund SDK pointing at the dev env by default.
  * - Wraps the script body so we always print the trace id + span count
  *   before exiting, and so flush() always runs.
  */

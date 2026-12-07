@@ -37,7 +37,7 @@ function warnOnce(kind: string, message: string): void {
   if (warned.has(kind)) return;
   warned.add(kind);
   try {
-    console.warn(`morse: ${message} (this warning prints once per process)`);
+    console.warn(`amund: ${message} (this warning prints once per process)`);
   } catch {
     // a hostile console must not break the host
   }
@@ -215,7 +215,7 @@ export function warnPromptSpanShared(): void {
   warnOnce(
     "prompt_span_shared",
     "several prompt references were set on one span; OTLP carries one per span, so only the last " +
-      "is exported. Call setPrompt() inside separate morse.span() blocks to record each",
+      "is exported. Call setPrompt() inside separate amund.span() blocks to record each",
   );
 }
 

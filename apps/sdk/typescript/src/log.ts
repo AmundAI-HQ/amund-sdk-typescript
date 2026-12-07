@@ -4,11 +4,11 @@
  * Closes the TS side of Feature #4 "Gap A": before this module, customers
  * using the TS SDK had no way to populate the Logs tab of a trace's
  * Correlation panel without standing up their own OTel collector. The
- * Python SDK already had `morse.log(...)` (AGE-240); this is the
+ * Python SDK already had `amund.log(...)` (AGE-240); this is the
  * cross-language peer.
  *
- * Semantics mirror Python's `morse.log()`
- * (`apps/sdk/python/src/morse/__init__.py:360-411`):
+ * Semantics mirror Python's `amund.log()`
+ * (`apps/sdk/python/src/amund/__init__.py:360-411`):
  *
  *   - Default severity: "info" (case-normalised to upper on the wire).
  *   - Default service_name: "morse-sdk-ts" (overridable).
@@ -132,8 +132,8 @@ function logImpl(message: string, options: LogOptions = {}): void {
 /**
  * Emit a log record correlated to the current trace context.
  *
- * Auto-correlates to the surrounding `morse.run()` /
- * `morse.span()` if one is active. Inside a trace, the record's
+ * Auto-correlates to the surrounding `amund.run()` /
+ * `amund.span()` if one is active. Inside a trace, the record's
  * `trace_id` + `span_id` are filled in from `AsyncLocalStorage`;
  * outside a trace, both fields are `null` and the record is still
  * accepted by the backend (it surfaces in the service-wide Logs view
@@ -153,7 +153,7 @@ function logImpl(message: string, options: LogOptions = {}): void {
  * init({ apiKey: process.env.AMUND_API_KEY });
  *
  * await runTraced({ agentName: "lead-qualifier" }, async () => {
- *   log("starting search", { attributes: { query: "morse" } });
+ *   log("starting search", { attributes: { query: "amund" } });
  *   const results = await search();
  *   log("search complete", {
  *     severity: "info",

@@ -51,7 +51,7 @@ describe("MHQ-1787 — unsent runs warn once at exit", () => {
     expect(exitWarnings()).toHaveLength(0); // nothing until exit
     warnUnsentRunsAtExit();
     warnUnsentRunsAtExit(); // one-time: a second exit call says nothing more
-    expect(exitWarnings()).toEqual([`morse: 2 ${WARNING}`]);
+    expect(exitWarnings()).toEqual([`amund: 2 ${WARNING}`]);
   });
 
   it("does not warn when MORSE_DISABLED is a deliberate opt-out", () => {

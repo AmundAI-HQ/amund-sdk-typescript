@@ -83,7 +83,7 @@ export interface BatchTransportOptions {
 
 /**
  * Wire shape for a single log record. Mirrors the Python SDK payload at
- * `apps/sdk/python/src/morse/client.py:191-211` and the backend
+ * `apps/sdk/python/src/amund/client.py:191-211` and the backend
  * `SimpleLogsIngestController.ingest` contract
  * (`apps/api/apps/logs/controllers.py:66-134`).
  */
@@ -200,7 +200,7 @@ function withDeadline<T>(promise: Promise<T>, deadline: number): Promise<T> {
   return Promise.race([
     promise,
     new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error("morse: flush deadline exceeded")), remaining);
+      timer = setTimeout(() => reject(new Error("amund: flush deadline exceeded")), remaining);
     }),
   ]).finally(() => clearTimeout(timer)) as Promise<T>;
 }
@@ -215,7 +215,7 @@ function sleepUntil(ms: number, deadline: number): Promise<void> {
  * Parse a `Retry-After` header (seconds form only), capped.
  *
  * Mirrors Python's `transport.py::_parse_retry_after`. HTTP-date form
- * isn't worth supporting — Morse's own 429s always use the seconds form.
+ * isn't worth supporting — Amund's own 429s always use the seconds form.
  * Unparseable / negative values return `null`.
  */
 function parseRetryAfter(value: string | null): number | null {
@@ -227,7 +227,7 @@ function parseRetryAfter(value: string | null): number | null {
 
 // Module-level, matching the `lastTrace` test-introspection pattern in
 // `_internal/tracing.ts` — the latest quota/rate-limit state observed on
-// a 429 response, exposed via `quotaState()` / `morse.quotaState()`. Not
+// a 429 response, exposed via `quotaState()` / `amund.quotaState()`. Not
 // cleared on a subsequent successful POST (mirrors Python: it persists
 // until overwritten by a newer 429, so a host app can see "quota was
 // exceeded recently" even after the queue drains — see
@@ -462,7 +462,7 @@ export class BatchTransport {
       // Phase 12.5 Tier 1.2 — logs go to a derived `/api/v1/logs/ingest`
       // endpoint on the same host as the traces batch URL. Mirrors the
       // Python SDK's URL derivation in
-      // `apps/sdk/python/src/morse/client.py:187-190`.
+      // `apps/sdk/python/src/amund/client.py:187-190`.
       await this.post(deriveLogsEndpoint(this.endpoint), { logs: logEntries });
     }
   }
@@ -546,7 +546,7 @@ export class BatchTransport {
         } catch {
           // ignore
         }
-        report(new Error(`morse: batch POST returned ${resp.status} ${bodySnippet}`), {
+        report(new Error(`amund: batch POST returned ${resp.status} ${bodySnippet}`), {
           fingerprint: "morse.transport.post.non_2xx",
           extra: { endpoint_host: hostnameOf(url), sdk_version: SDK_VERSION },
           // A rejected key gets its own plain warning below (MHQ-1838).

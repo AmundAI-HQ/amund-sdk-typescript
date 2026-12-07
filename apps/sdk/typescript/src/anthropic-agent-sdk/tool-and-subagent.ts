@@ -6,7 +6,7 @@
  * Phase 13 W2-A.3. The Anthropic Agent SDK streams a discriminated union
  * of `SDKMessage` events; this module wraps such a stream as a tap that
  * (a) passes every event through unchanged and (b) emits matching
- * Morse spans for tool invocations:
+ * Amund spans for tool invocations:
  *
  *   - `tool_use` with `name !== "Task"` → `type=tool` span (held open
  *     until the matching `tool_result` arrives, indexed by
@@ -83,7 +83,7 @@ function safeCloseOk(handle: SpanHandle): void {
 /**
  * Wrap an async iterable of `SDKMessageLike` events: yield every event
  * unchanged but tap `tool_use` / `tool_result` pairs and emit matching
- * `tool` and `subagent` spans against the active Morse trace.
+ * `tool` and `subagent` spans against the active Amund trace.
  *
  * No-op outside an active trace (the emitter helpers return `null`).
  * Iterator order and timing are preserved; emission errors are

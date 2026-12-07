@@ -12,7 +12,7 @@
  *
  * Redaction is the same as Python's: the span name is `METHOD host`. The path,
  * query string, headers and bodies are never read. LLM provider hosts are
- * excluded (the adapters already record those as `llm` spans), as is the Morse
+ * excluded (the adapters already record those as `llm` spans), as is the Amund
  * ingest host so the SDK's own telemetry does not trace itself.
  *
  * Spans are detached (see `tracing.ts::startDetachedSpan`): a request starts in

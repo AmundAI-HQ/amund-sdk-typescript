@@ -5,7 +5,7 @@
  *
  * On unless switched off: `AMUND_CAPTURE_DB=0`, `AMUND_CAPTURE_HTTP=0`,
  * `AMUND_CAPTURE_QUEUE=0`, or `AMUND_CAPTURE_INFRA=0` for all three (a
- * specific flag wins). Nothing is recorded outside an active Morse trace.
+ * specific flag wins). Nothing is recorded outside an active Amund trace.
  *
  * Node-only. The browser build swaps this module for `infra-capture.browser.ts`.
  */

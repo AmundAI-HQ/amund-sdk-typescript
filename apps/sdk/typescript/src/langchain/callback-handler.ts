@@ -1,16 +1,16 @@
 /**
  * `@amundai/sdk/langchain` — `MorseCallbackHandler` for plain LangChain
  * (chains, LLMs, tools, retrievers). Port of
- * `apps/sdk/python/src/morse_ai/adapters/langchain.py` (MHQ-482).
+ * `apps/sdk/python/src/amund/adapters/langchain.py` (MHQ-482).
  *
  * Usage:
  *
  * ```ts
  * import { MorseCallbackHandler } from "@amundai/sdk/langchain";
- * import * as morse from "@amundai/sdk";
+ * import * as amund from "@amundai/sdk";
  *
  * const handler = new MorseCallbackHandler({ agentName: "my-agent" });
- * await morse.run({ agentName: "my-agent" }, async () => {
+ * await amund.run({ agentName: "my-agent" }, async () => {
  *   await chain.invoke(input, { callbacks: [handler] });
  * });
  * ```
@@ -31,7 +31,7 @@
  *    (`_internal/tracing.ts`), which only supports the `als.run(store, fn)`
  *    callback shape — there is no way to open a trace and leave it open
  *    across separate, unwrapped callback calls. Callers MUST wrap the
- *    LangChain invocation in `morse.run()` / `morse.runTraced()`. This mirrors the
+ *    LangChain invocation in `amund.run()` / `amund.runTraced()`. This mirrors the
  *    constraint the existing `../langgraph/` adapter already operates under
  *    (see its file-header comments) — every span helper silently no-ops
  *    (returns `null`) when there is no active trace, exactly like this file.
@@ -98,7 +98,7 @@ const MAX_STATE_PAYLOAD_BYTES = 64 * 1024; // 64 KB JSON
 export interface MorseCallbackHandlerOptions {
   /** Falls back to `"langchain-agent"` when unset. Only used for documentation
    * purposes on this handler instance — the actual trace's agent name is set
-   * by whatever `morse.run()` / `morse.runTraced()` call wraps the invocation. */
+   * by whatever `amund.run()` / `amund.runTraced()` call wraps the invocation. */
   agentName?: string;
 }
 

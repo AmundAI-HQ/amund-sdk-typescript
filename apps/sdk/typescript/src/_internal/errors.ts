@@ -4,7 +4,7 @@
  * Mirrors Python's `_internal/errors.py` `@absorb_errors` decorator. Every
  * public SDK function and every adapter-installed wrapper is wrapped with
  * `absorbErrors()`. The wrapper catches all exceptions and reports them
- * out-of-band to Morse's own diagnostics endpoint, then returns a benign value
+ * out-of-band to Amund's own diagnostics endpoint, then returns a benign value
  * (typically `undefined`) instead of propagating.
  *
  * Foundational principle:

@@ -82,7 +82,7 @@ export const PROD_API_HOSTS: readonly string[] = ["api.amundai.com", "api.morsea
 
 /**
  * Default ingestion endpoint. Mirrors the Python SDK constant in
- * `morse_ai/_internal/env.py`.
+ * `amund/_internal/env.py`.
  */
 export const DEFAULT_ENDPOINT = `https://${DEFAULT_API_HOST}/api/v1/traces/batch`;
 
@@ -201,7 +201,7 @@ export function isAutoDetectDisabled(): boolean {
 }
 
 /**
- * Resource-level "source" label for Morse's own dogfood emitters.
+ * Resource-level "source" label for Amund's own dogfood emitters.
  *
  * Mirrors the Python SDK's `get_internal_source()` (PR #90). Only the
  * accepted whitelist values are honoured — any other value is treated
@@ -286,7 +286,7 @@ export type CaptureFlag = "CAPTURE_DB" | "CAPTURE_HTTP" | "CAPTURE_QUEUE";
  * Default-on infra capture (INFRACAP-01/02, mirrors Python's
  * `infra_capture.py::capture_enabled`). A specific flag wins over
  * `AMUND_CAPTURE_INFRA`; with neither set, capture is ON. Capture only ever
- * records inside an active Morse trace.
+ * records inside an active Amund trace.
  */
 export function isCaptureEnabled(specific: CaptureFlag): boolean {
   const v = flag(specific) ?? flag("CAPTURE_INFRA");
@@ -317,7 +317,7 @@ export function getHttpExcludeHosts(): string[] {
 }
 
 /*
- * Every Morse key is `mhq_` + optional segments (`prod_`, `pk_dev_`, …) + 64
+ * Every Amund key is `mhq_` + optional segments (`prod_`, `pk_dev_`, …) + 64
  * hex characters (apps/api `api_keys/models.py::generate_key`). A cheap local
  * shape check, so a truncated or mis-pasted key is named at init instead of
  * only as a 401 at the first flush (offshore QA round 2, MHQ-1838). Warning
@@ -325,7 +325,7 @@ export function getHttpExcludeHosts(): string[] {
  */
 const API_KEY_SHAPE = /^mhq_(?:[A-Za-z0-9-]+_)*[0-9a-fA-F]{64}$/;
 
-/** Why `apiKey` does not look like a Morse key, or `null` if it does. Never echoes the key. */
+/** Why `apiKey` does not look like an Amund key, or `null` if it does. Never echoes the key. */
 export function apiKeyShapeProblem(apiKey: string): string | null {
   if (API_KEY_SHAPE.test(apiKey)) return null;
   if (/^["']|["']$/.test(apiKey)) return "it is wrapped in quotes";

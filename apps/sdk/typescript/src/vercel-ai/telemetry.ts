@@ -1,6 +1,6 @@
 /**
  * `morseTelemetry()` / `morseTracer()` — send the Vercel AI SDK's OWN
- * OpenTelemetry spans to Morse (MHQ-1216), as an alternative to the traced
+ * OpenTelemetry spans to Amund (MHQ-1216), as an alternative to the traced
  * replacement functions from `createTracedVercelAI()` (which stay as they are).
  *
  * How the AI SDK emits spans in v7
@@ -14,7 +14,7 @@
  * from core — passing a tracer there does nothing on v7 — so the tracer has to
  * be handed to the integration. That is what `morseTelemetry()` does.
  *
- * Why a tracer from Morse's private provider, not the global one
+ * Why a tracer from Amund's private provider, not the global one
  * ---------------------------------------------------------------
  * The SDK's `NodeTracerProvider` is deliberately never `register()`ed (it
  * would hijack the host app's OTel setup — see `_internal/otel-provider.ts`).
@@ -27,15 +27,15 @@
  * --------------------------------------
  *  - Sampling: `ParentBased(TraceIdRatioBased(AMUND_SAMPLE_RATE))`. A root AI
  *    SDK span is sampled by trace id; its children follow it. Inside
- *    `morse.run()` the parent is Morse's synthetic span context, whose
+ *    `amund.run()` the parent is Amund's synthetic span context, whose
  *    sampled flag came from the same ratio, so the decision is shared.
  *  - Redaction: the exporter-level redaction (default-on secret/PII patterns,
  *    `init({ redaction })`) runs over every string attribute, including
  *    `ai.prompt*` / `ai.response.*`.
  *  - Resource: the SDK resource carries NO `service.name` (MHQ-1100), so
- *    Morse's ingest cannot take an agent name from it. When `functionId` is
+ *    Amund's ingest cannot take an agent name from it. When `functionId` is
  *    given, the tracer stamps `amund.agent` on a span that has no parent.
- *    Inside `morse.run("name", ...)` the Morse root already owns the agent
+ *    Inside `amund.run("name", ...)` the Amund root already owns the agent
  *    name and the AI SDK spans nest under it (same trace id).
  *  - Context: needs a context manager so the AI SDK's `executeTool` /
  *    `executeLanguageModelCall` nest correctly; `engine.getTracer()` installs
@@ -84,7 +84,7 @@ export interface MorseTracerOptions {
 
 export interface MorseTelemetryOptions<I extends object> extends MorseTracerOptions {
   /**
-   * The integration class to instantiate with Morse's tracer: pass
+   * The integration class to instantiate with Amund's tracer: pass
    * `LegacyOpenTelemetry` (or `OpenTelemetry`) from `@ai-sdk/otel`. The SDK
    * cannot import it for you — `@ai-sdk/otel` is an optional peer dependency.
    */
@@ -130,7 +130,7 @@ function warnOnce(message: string): void {
   if (warningEmitted) return;
   warningEmitted = true;
   try {
-    console.warn(`morse: ${message} This warning prints once per process.`);
+    console.warn(`amund: ${message} This warning prints once per process.`);
   } catch {
     // A console-less runtime is not a reason to fail the customer's call.
   }
@@ -139,7 +139,7 @@ function warnOnce(message: string): void {
 function unavailableReason(): string {
   return isOtelAvailable()
     ? "Amund is not initialised, so AI SDK telemetry is switched off for this call — call " +
-        "morse.init({ apiKey }) (or set AMUND_API_KEY, or MORSE_API_KEY, and run it once) before the first AI SDK call."
+        "amund.init({ apiKey }) (or set AMUND_API_KEY, or MORSE_API_KEY, and run it once) before the first AI SDK call."
     : "this is the browser build, where the OTLP span pipeline does not exist, so AI SDK " +
         "telemetry is switched off — use morseTelemetry() in server-side code.";
 }
@@ -245,7 +245,7 @@ class MorseScopedTracer implements Tracer {
  * one: `new LegacyOpenTelemetry({ tracer: morseTracer() })`, or the pre-v7
  * `experimental_telemetry: { isEnabled: true, tracer: morseTracer() }`.
  *
- * Safe to create before `morse.init()` (it looks the engine up per span); until
+ * Safe to create before `amund.init()` (it looks the engine up per span); until
  * `init()` runs its spans are non-recording and a single warning is printed.
  * Never throws.
  */
@@ -273,7 +273,7 @@ export function morseTracer(options: MorseTracerOptions = {}): Tracer {
  * });
  * ```
  *
- * Requires `morse.init(...)` to have run. If it has not (or in the browser
+ * Requires `amund.init(...)` to have run. If it has not (or in the browser
  * build) this returns `{ isEnabled: false }` — the AI SDK then records
  * nothing for the call — and prints one warning per process. It never throws.
  *
@@ -283,7 +283,7 @@ export function morseTracer(options: MorseTracerOptions = {}): Tracer {
  * and `ai.telemetry.metadata.*` (including `thread_id` / `user_id`). See the
  * module doc for how sampling, redaction and the resource apply.
  *
- * `createTracedVercelAI()` is unchanged and remains the way to get Morse's
+ * `createTracedVercelAI()` is unchanged and remains the way to get Amund's
  * typed `agent` / `llm` spans without any OTel integration.
  */
 export function morseTelemetry<I extends object>(

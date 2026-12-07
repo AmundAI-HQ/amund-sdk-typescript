@@ -2,7 +2,7 @@
  * Structural types for `@langchain/core` (plain LangChain — chains, LLMs,
  * tools, retrievers) callback handlers.
  *
- * MHQ-482: port of `apps/sdk/python/src/morse_ai/adapters/langchain.py`.
+ * MHQ-482: port of `apps/sdk/python/src/amund/adapters/langchain.py`.
  *
  * No hard import — `@langchain/core` is an optional peer dep. We mirror the
  * `BaseCallbackHandler` method surface our `MorseCallbackHandler` needs to

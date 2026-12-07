@@ -1,6 +1,6 @@
 /**
  * `openai-agents/trace-processor.ts` — translate `@openai/agents` SDK spans
- * into Morse spans via the SDK's first-class TraceProcessor pipeline.
+ * into Amund spans via the SDK's first-class TraceProcessor pipeline.
  *
  * The SDK exposes `addTraceProcessor(p)` / `setTraceProcessors([p])` where
  * `p` implements:
@@ -103,7 +103,7 @@ function safe<T>(fn: () => T): T | undefined {
 }
 
 /**
- * Translate OpenAI Agents SDK spans into Morse spans.
+ * Translate OpenAI Agents SDK spans into Amund spans.
  *
  * Pass to the SDK via `addTraceProcessor(new MorseTraceProcessor())`
  * (or via `wrapRunnerWithFullInstrumentation` which installs it for you).
@@ -262,7 +262,7 @@ export class MorseTraceProcessor {
   async shutdown(): Promise<void> {
     // Close any still-open spans (the customer's process is exiting).
     for (const [, handle] of this.openSpans) {
-      safeEnd(handle, new Error("morse: processor shutdown before span ended"));
+      safeEnd(handle, new Error("amund: processor shutdown before span ended"));
     }
     this.openSpans.clear();
     this.closedResponseSpans.clear();

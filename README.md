@@ -10,9 +10,9 @@ npm install @amundai/sdk   # Node 18.19+ or 20.6+
 ```
 
 ```ts
-import * as morse from "@amundai/sdk";
+import * as amund from "@amundai/sdk";
 
-morse.init({ apiKey: process.env.AMUND_API_KEY });
+amund.init({ apiKey: process.env.AMUND_API_KEY });
 ```
 
 Adapters for the Anthropic SDK, Claude Agent SDK, OpenAI Agents, LangChain/LangGraph and the Vercel AI SDK. It also works with any OpenTelemetry setup and is safe to bundle in full-stack apps (Next.js, Remix, SvelteKit).

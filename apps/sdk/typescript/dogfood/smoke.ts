@@ -327,7 +327,7 @@ async function main(): Promise<void> {
   // `run()`/`spanAsync()`/`runTraced()` no longer go through
   // `setTransport()` at all (MHQ-482) — they route through the real OTel
   // pipeline in `otel-provider.ts`. Reconfigure that engine with the same
-  // options `morse.init()` just used, plus a `resultSink` tap, so this
+  // options `amund.init()` just used, plus a `resultSink` tap, so this
   // smoke test can assert the live dev-api OTLP endpoint actually accepted
   // the protobuf payload instead of only checking the legacy JSON path
   // below. Mirrors `index.ts::buildSingleton`'s OTel-engine configure call.

@@ -3,7 +3,7 @@
  *
  * Pure functions only. Never throws — returns `undefined` on any error.
  *
- * Mirrors the Python SDK's `morse_ai/instrumentation/http_classifier.py`
+ * Mirrors the Python SDK's `amund/instrumentation/http_classifier.py`
  * exactly: same patterns, same `memory_type` vocabulary ("retrieval" | "store").
  * Keep the two files in sync — a new vector-store pattern added to one SDK
  * must be added to the other in the same change.
@@ -71,5 +71,5 @@ export function classifyHttpCall(host: string, path: string): MemoryType | undef
 // from within it and attach the result as a `memory_type` span attribute,
 // matching how Python's callers are expected to use `classify_http_span`
 // (also not yet wired into a span-creation path as of this port — see
-// apps/sdk/python/src/morse_ai/instrumentation/http_classifier.py).
+// apps/sdk/python/src/amund/instrumentation/http_classifier.py).
 // ---------------------------------------------------------------------------

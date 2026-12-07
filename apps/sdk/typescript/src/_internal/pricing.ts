@@ -1,7 +1,7 @@
 /**
  * LLM model pricing table and cost calculation.
  *
- * Mirrors `apps/sdk/python/src/morse_ai/pricing.py` field-for-field —
+ * Mirrors `apps/sdk/python/src/amund/pricing.py` field-for-field —
  * the bundled `data/pricing.json` table is a byte-for-byte copy of the
  * Python SDK's table. Keep both sides in lockstep.
  */

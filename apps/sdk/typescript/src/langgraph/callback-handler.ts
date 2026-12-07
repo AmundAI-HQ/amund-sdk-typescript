@@ -59,7 +59,7 @@ const DEFAULT_AGENT_NAME_FALLBACK = "langgraph-agent";
 
 /**
  * Duck-typed LangGraph `BaseCallbackHandler`. Implements `CallbackHandlerSurface`
- * with chain-start / chain-end / chain-error wired to the Morse trace.
+ * with chain-start / chain-end / chain-error wired to the Amund trace.
  *
  * LangGraph routes callbacks to instance methods by name; it does NOT require
  * an `instanceof` check against the real `BaseCallbackHandler`. Users who

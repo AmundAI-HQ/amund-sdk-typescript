@@ -246,7 +246,7 @@ class GatedTracer implements Tracer {
 
 /**
  * Wrap a `TracerProvider` so every instrumentation handed to it only produces
- * a span while a Morse trace is active and under the per-trace cap. The
+ * a span while an Amund trace is active and under the per-trace cap. The
  * community pg / mysql2 instrumentations otherwise create an orphan root span
  * for a query made outside any trace, and have no cap.
  */

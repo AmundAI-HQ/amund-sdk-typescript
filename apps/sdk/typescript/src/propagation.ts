@@ -144,7 +144,7 @@ function withTraceparentHeader(existing: unknown, value: string): unknown | unde
  * Add a `traceparent` header to a model client's per-request options
  * (Anthropic / OpenAI Node SDKs take `(params, options)` with `options.headers`).
  *
- * `spanId` is the Morse span id of the `llm` span that records this call; the
+ * `spanId` is the Amund span id of the `llm` span that records this call; the
  * header names it, and the OTLP export gives that span the same 64-bit id, so a
  * gateway that forwards the header produces a child of it. Returns new options;
  * the caller's options and headers are never mutated and a `traceparent` the

@@ -53,7 +53,7 @@ let warned = false;
  * Deliberately `console.info`, not `warn`: nothing is broken and nothing
  * needs fixing — a warning here would train integrators to ignore the
  * console. Fires only once per bundle, and only when the SDK is actually
- * configured (i.e. the app really did initialize Morse), so a page that
+ * configured (i.e. the app really did initialize Amund), so a page that
  * merely imports the SDK stays silent.
  */
 function noteBrowserRuntime(): void {
@@ -61,7 +61,7 @@ function noteBrowserRuntime(): void {
   warned = true;
   try {
     console.info(
-      "[morse] Browser build active: OpenTelemetry span export and database " +
+      "[amund] Browser build active: OpenTelemetry span export and database " +
         "capture are Node-only, so traces are sent via Amund's JSON transport " +
         "instead. Everything else — run()/span()/track() and W3C traceparent " +
         "propagation — behaves identically. Server-side code (Next.js route " +
@@ -146,7 +146,7 @@ export function isOtelAvailable(): boolean {
 export function emitTraceEntry(entry: TraceEntryLike): void {
   void entry;
   noteBrowserRuntime();
-  throw new Error("morse: OTLP export is unavailable in the browser build");
+  throw new Error("amund: OTLP export is unavailable in the browser build");
 }
 
 /** No live OTel context to enter in a browser — run `fn` unchanged. */

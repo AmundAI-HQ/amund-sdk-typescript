@@ -1,7 +1,7 @@
 /**
  * Presence scanner for tracked vector-store / memory client libraries.
  *
- * Mirrors the *intent* of the Python SDK's `morse_ai/instrumentation/imports.py`
+ * Mirrors the *intent* of the Python SDK's `amund/instrumentation/imports.py`
  * (`scan_imported_libraries` + `AVImportWatcher`), adapted to what Node
  * actually offers:
  *

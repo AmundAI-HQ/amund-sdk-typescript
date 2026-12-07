@@ -1,15 +1,15 @@
 /**
- * SDK self-diagnostics — Morse-owned internal error reporting (MHQ-908).
+ * SDK self-diagnostics — Amund-owned internal error reporting (MHQ-908).
  *
  * Mirrors the Python SDK's `_internal/diagnostics.py`. Replaces the Sentry
  * reporter: when the SDK absorbs an internal exception (per the non-invasive
- * guarantee in `_internal/errors.ts`), it reports to Morse's own
+ * guarantee in `_internal/errors.ts`), it reports to Amund's own
  * `/api/v1/diagnostics/sdk` rather than to a third party the customer may not
  * have installed.
  *
  * Two channels, both silent on a healthy install:
  *
- *   - **errors** — one absorbed exception with a *Morse-scoped* stack. Frames
+ *   - **errors** — one absorbed exception with an *Amund-scoped* stack. Frames
  *     inside this package go in full; every run of frames outside it collapses
  *     to a count. No local variables, at any verbosity level.
  *   - **counters** (SDKDIAG-09) — aggregate `{reason, category, quantity}` for
@@ -181,13 +181,13 @@ export function dropWarning(
   const count = `${quantity} ${category}(s)`;
   if (reason === REASON_AUTH_REJECTED) {
     const status = detail?.status ?? "401/403";
-    return `morse: Amund rejected the API key (${status}): ${count} dropped. Check AMUND_API_KEY (or MORSE_API_KEY) or get a new key in Settings → API keys.`;
+    return `amund: Amund rejected the API key (${status}): ${count} dropped. Check AMUND_API_KEY (or MORSE_API_KEY) or get a new key in Settings → API keys.`;
   }
   if (detail?.unreachable && (reason === REASON_RETRY_EXHAUSTED || reason === REASON_SEND_FAILED)) {
     const host = detail.host ?? "the Amund API";
-    return `morse: Amund unreachable (${host}): ${count} dropped after retries. ${plural(category)} are not buffered across outages.`;
+    return `amund: Amund unreachable (${host}): ${count} dropped after retries. ${plural(category)} are not buffered across outages.`;
   }
-  return `morse: dropped ${quantity} ${category} (${reason}) — ${REASON_HINTS[reason] ?? "telemetry is being lost"}`;
+  return `amund: dropped ${quantity} ${category} (${reason}) — ${REASON_HINTS[reason] ?? "telemetry is being lost"}`;
 }
 
 /* One "retrying" line per outage, so the wait before a drop is not silent. Reset by the next
@@ -202,8 +202,8 @@ export function noteRetrying(host: string | undefined, notResponding = false): v
     const where = host ?? "the Amund API";
     console.warn(
       notResponding
-        ? `morse: Amund not responding (${where}), retrying…`
-        : `morse: Amund unreachable (${where}), retrying…`,
+        ? `amund: Amund not responding (${where}), retrying…`
+        : `amund: Amund unreachable (${where}), retrying…`,
     );
   } catch {
     // Never break a send.
@@ -306,7 +306,7 @@ export function checkRateLimit(fingerprint: string): boolean {
   return checkBucket(rateBuckets, fingerprint, limit, RATE_WINDOW_MS);
 }
 
-// --- Morse-scoped stack (SDKDIAG-02) ---------------------------------------
+// --- Amund-scoped stack (SDKDIAG-02) ---------------------------------------
 
 /**
  * Frames mentioning this package are ours; everything else is the host's.
@@ -405,7 +405,7 @@ export function buildScopedStack(error: unknown): Array<Record<string, unknown>>
  * The second pass is the point (MHQ-973). `secret_assignment` is disableable,
  * because an org may legitimately want raw `password=` values in *their own*
  * spans. This channel is different: the published disclosure (SDKDIAG-02)
- * promises Morse receives no customer data, and that promise must not be
+ * promises Amund receives no customer data, and that promise must not be
  * defeatable by someone's telemetry preference. Over-redacting our own error
  * text costs a little debuggability; under-redacting leaks a credential to us.
  */
@@ -476,7 +476,7 @@ export function recordDrop(
 }
 
 /* MHQ-1787 (offshore QA round 1, finding 06): with no AMUND_API_KEY and no
- * `init()`, `morse.run()` still hands back a real-looking trace id (kept on
+ * `init()`, `amund.run()` still hands back a real-looking trace id (kept on
  * purpose, `traceId` semantics are unchanged) while nothing is ever sent. The
  * one-time "SDK calls are silent no-ops" warning at first use is easy to miss,
  * so count those runs and say so loudly, once, when the process exits. No
@@ -506,7 +506,7 @@ export function warnUnsentRunsAtExit(): void {
     unsentNoKeyRuns = 0;
     if (count > 0) {
       console.warn(
-        `morse: ${count} run(s) not sent: no API key (set AMUND_API_KEY or call init(); MORSE_API_KEY still works)`,
+        `amund: ${count} run(s) not sent: no API key (set AMUND_API_KEY or call init(); MORSE_API_KEY still works)`,
       );
     }
   } catch {
@@ -556,7 +556,7 @@ export function report(error: unknown, options: ReportOptions): void {
         LOCAL_LOG_WINDOW_MS,
       )
     ) {
-      const line = `morse internal error [${options.fingerprint}]: ${errClass}: ${errMessage}`;
+      const line = `amund internal error [${options.fingerprint}]: ${errClass}: ${errMessage}`;
       if (isDebug()) console.error(line, error);
       else console.warn(line);
     }
@@ -702,7 +702,7 @@ export async function flushOnce(): Promise<void> {
 //
 // Python's `_resolve_target` reads `morse_ai._client` first and only falls
 // back to the environment. TS read the environment ONLY, so a consumer who
-// configured the SDK programmatically — `morse.init({ apiKey, endpoint })`,
+// configured the SDK programmatically — `amund.init({ apiKey, endpoint })`,
 // the idiomatic and documented form — had no resolvable target and every
 // diagnostic was silently dropped. Traces still worked, because the transport
 // gets its config from `init()` directly.
