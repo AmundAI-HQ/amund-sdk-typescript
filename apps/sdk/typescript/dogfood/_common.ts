@@ -1,23 +1,23 @@
 /**
  * Shared helpers for the Phase 13 dogfood scripts.
  *
- * - Reads AMUND_API_KEY + AMUND_ENDPOINT (MORSE_* still accepted).
+ * - Reads AMUND_API_KEY + AMUND_ENDPOINT.
  * - Bails with a friendly message if a required env var is missing.
  * - Initializes the Amund SDK pointing at the dev env by default.
  * - Wraps the script body so we always print the trace id + span count
  *   before exiting, and so flush() always runs.
  */
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 
-export const DEV_ENDPOINT_DEFAULT = "https://api.morseai.dev/api/v1/traces/batch";
+export const DEV_ENDPOINT_DEFAULT = "https://api.amundai.com/api/v1/traces/batch";
 
-/** `name` is unprefixed (`"API_KEY"`): reads `AMUND_<name>`, then the pre-rebrand `MORSE_<name>`. */
+/** `name` is unprefixed (`"API_KEY"`): reads `AMUND_<name>`. */
 export function requireEnv(name: string, hint?: string): string {
-  const v = process.env[`AMUND_${name}`]?.trim() || process.env[`MORSE_${name}`];
+  const v = process.env[`AMUND_${name}`]?.trim();
   if (!v || v.length === 0) {
     const help = hint ? `\n  ${hint}` : "";
-    console.error(`\nMissing env var: AMUND_${name} (or MORSE_${name})${help}\n`);
+    console.error(`\nMissing env var: AMUND_${name}${help}\n`);
     process.exit(2);
   }
   return v;
@@ -28,10 +28,9 @@ export function initDogfoodSdk(serviceName: string): void {
     "API_KEY",
     "Use the dogfood org's dev key. See bizops/dogfood/README.md.",
   );
-  const endpoint =
-    process.env.AMUND_ENDPOINT?.trim() || process.env.AMUND_ENDPOINT || DEV_ENDPOINT_DEFAULT;
+  const endpoint = process.env.AMUND_ENDPOINT?.trim() || DEV_ENDPOINT_DEFAULT;
 
-  morse.init({
+  amund.init({
     apiKey,
     endpoint,
     flushIntervalSeconds: 1,
@@ -100,8 +99,8 @@ export async function runDogfood(
     console.error(`\n[dogfood ❌ ${serviceName}] elapsed=${ms}ms  error=${String(err)}`);
   } finally {
     try {
-      await morse.flush();
-      await morse.shutdown();
+      await amund.flush();
+      await amund.shutdown();
     } catch (flushErr) {
       console.error(`[dogfood] flush/shutdown error: ${String(flushErr)}`);
     }

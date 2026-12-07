@@ -161,7 +161,7 @@ function safe(fn: () => void): void {
     fn();
   } catch (err) {
     // intentionally swallowed
-    reportSwallowed(err, "morse.anthropic_agent_sdk.llm_instrumentation");
+    reportSwallowed(err, "amund.anthropic_agent_sdk.llm_instrumentation");
   }
 }
 

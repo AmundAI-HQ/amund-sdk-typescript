@@ -1,5 +1,5 @@
 {
-  "extends": "@morsehq/config-ts/library.json",
+  "extends": "@amundai/config-ts/library.json",
   "compilerOptions": {
     "outDir": "dist",
     "rootDir": ".",

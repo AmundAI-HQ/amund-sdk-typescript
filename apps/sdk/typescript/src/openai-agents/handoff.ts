@@ -76,7 +76,7 @@ const _handleHandoffEvent = (event: RunnerEventLike): void => {
 };
 
 const handleHandoffEvent: (event: RunnerEventLike) => void = absorbErrorsSync(_handleHandoffEvent, {
-  fingerprint: "morse.adapters.openai-agents.handoff.listener",
+  fingerprint: "amund.adapters.openai-agents.handoff.listener",
 }) as (event: RunnerEventLike) => void;
 
 /* ------------------------------------------------------------------------ */

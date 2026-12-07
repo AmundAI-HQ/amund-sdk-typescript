@@ -141,15 +141,15 @@ export interface AnthropicClientLike {
 /*  Module-level install sentinels                                           */
 /* ------------------------------------------------------------------------ */
 
-const WRAPPED_CLIENT = Symbol.for("morse.anthropic.wrapped");
-const INSTALL_SENTINEL = Symbol.for("morse.anthropic.installed");
-const ORIGINALS_SENTINEL = Symbol.for("morse.anthropic.originals");
+const WRAPPED_CLIENT = Symbol.for("amund.anthropic.wrapped");
+const INSTALL_SENTINEL = Symbol.for("amund.anthropic.installed");
+const ORIGINALS_SENTINEL = Symbol.for("amund.anthropic.originals");
 
 /**
  * True once `instrumentAnthropic()` has successfully patched
  * `Messages.prototype.create` globally (called directly, or via
  * `_internal/auto-detect.ts`'s zero-config scan). Mirrors the Python SDK's
- * `wrap()` check on `anthropic._morse_ai_installed` (AGE-240 dogfood fix):
+ * `wrap()` check on `anthropic._amund_installed` (AGE-240 dogfood fix):
  * without this guard, a customer who lets auto-detect patch the prototype
  * AND then calls `wrapAnthropic(client)` manually on an instance would
  * record every `messages.create` call twice — once via the global patch,
@@ -356,7 +356,7 @@ export const instrumentAnthropic = absorbErrorsAsync(
     globalInstallActive = true;
     return true;
   },
-  { fingerprint: "morse.adapters.anthropic.install" },
+  { fingerprint: "amund.adapters.anthropic.install" },
 );
 
 /**
@@ -386,7 +386,7 @@ export const uninstallAnthropic = absorbErrorsSync(
     markModule(anthropicModule, false, undefined);
     globalInstallActive = false;
   },
-  { fingerprint: "morse.adapters.anthropic.uninstall" },
+  { fingerprint: "amund.adapters.anthropic.uninstall" },
 );
 
 /**

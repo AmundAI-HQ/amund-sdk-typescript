@@ -14,20 +14,20 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { _resetSpanOutsideTraceWarning } from "../src/_internal/tracing";
 
 let warnSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
   _resetSpanOutsideTraceWarning();
   warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 afterEach(() => {
   warnSpy.mockRestore();
-  morse._resetForTesting();
+  amund._resetForTesting();
   _resetSpanOutsideTraceWarning();
 });
 
@@ -39,7 +39,7 @@ function warningsAboutNoTrace(): string[] {
 
 describe("span() outside a trace", () => {
   it("warns, naming both the span and the fix", () => {
-    morse.span({ name: "orphan", type: "llm" }, () => {});
+    amund.span({ name: "orphan", type: "llm" }, () => {});
 
     const warnings = warningsAboutNoTrace();
     expect(warnings).toHaveLength(1);
@@ -51,19 +51,19 @@ describe("span() outside a trace", () => {
 
   it("warns at most once per process, not per call", () => {
     for (let i = 0; i < 50; i++) {
-      morse.span({ name: `orphan-${i}` }, () => {});
+      amund.span({ name: `orphan-${i}` }, () => {});
     }
     expect(warningsAboutNoTrace()).toHaveLength(1);
   });
 
   it("covers the async wrapper through the same choke point", async () => {
-    await morse.spanAsync({ name: "orphan-async" }, async () => {});
+    await amund.spanAsync({ name: "orphan-async" }, async () => {});
     expect(warningsAboutNoTrace()).toHaveLength(1);
   });
 
   it("still returns the callback's value and passes a null handle", () => {
     let received: unknown = "unset";
-    const result = morse.span({ name: "orphan" }, (handle) => {
+    const result = amund.span({ name: "orphan" }, (handle) => {
       received = handle;
       return 42;
     });
@@ -73,9 +73,9 @@ describe("span() outside a trace", () => {
   });
 
   it("stays quiet inside a run — the common, correct usage", () => {
-    morse.init({ apiKey: "mhq_test", endpoint: "https://example.invalid" }); // pragma: allowlist secret
-    morse.run("agent", () => {
-      morse.span({ name: "child", type: "llm" }, () => {});
+    amund.init({ apiKey: "mhq_test", endpoint: "https://example.invalid" }); // pragma: allowlist secret
+    amund.run("agent", () => {
+      amund.span({ name: "child", type: "llm" }, () => {});
     });
     expect(warningsAboutNoTrace()).toEqual([]);
   });

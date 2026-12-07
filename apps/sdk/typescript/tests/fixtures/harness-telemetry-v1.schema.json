@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://amundai.com/schemas/harness2/harness-telemetry-v1.schema.json",
   "title": "Amund harness telemetry v1 (FROZEN)",
-  "description": "Frozen contract (MHQ-1949, 2026-11-26) for the optional harness-identity fields an instrumented agent may send. One logical shape ($defs.harness_fields, an open fragment) and three carriers: SDK arguments (amund-sdk-python, amund-sdk-typescript) validated by this closed top-level object; OTLP attributes under amund.harness.* (morse-api OTLP ingest); and the MCP declare_change input (DLOOP-06, H1), which composes $defs.harness_fields into its own closed schema. Every field is optional; an absent field means 'unknown', never 'unchanged'. Strictly frozen: any change, including a new enum value, needs a v2 file. See ../branch-and-sync-contract.md section 5.",
+  "description": "Frozen contract (MHQ-1949, 2026-11-26) for the optional harness-identity fields an instrumented agent may send. One logical shape ($defs.harness_fields, an open fragment) and three carriers: SDK arguments (amund-sdk-python, amund-sdk-typescript) validated by this closed top-level object; OTLP attributes under amund.harness.* (amund-api OTLP ingest); and the MCP declare_change input (DLOOP-06, H1), which composes $defs.harness_fields into its own closed schema. Every field is optional; an absent field means 'unknown', never 'unchanged'. Strictly frozen: any change, including a new enum value, needs a v2 file. See ../branch-and-sync-contract.md section 5.",
   "x-amund-status": "frozen",
   "x-amund-version": "1.0.0",
   "x-amund-frozen-on": "2026-11-26",
@@ -95,7 +95,7 @@
       "amund.harness.parent_hash": "string",
       "amund.harness.run_role": "string, production | probe",
       "placement": "resource attributes OR the root agent span; a span-level value overrides the resource value for that trace. dependentRequired is checked on the merged view.",
-      "namespace_note": "amund.harness.* is the founder-specified namespace (2026-11-26). There is NO morse.harness.* alias: nothing ever emitted it, and the 2026-09-21 wire decision rejects dual-accept. Whether the other morse.* attributes move to amund.* is a separate founder decision.",
+      "namespace_note": "amund.harness.* is the founder-specified namespace (2026-11-26). The 2026-09-21 wire decision rejects dual-accept, so no other harness namespace exists.",
       "invalid_values": "ingest drops the invalid attribute (per item for channels_changed), keeps the span, counts the drop; it never rejects the batch"
     },
     "mcp_declare_change": {

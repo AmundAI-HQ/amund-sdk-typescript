@@ -22,7 +22,7 @@ Three single-shot scripts that exercise the new TS agent-SDK adapters against re
    ```sh
    export AMUND_API_KEY=mhq_dev_...
    # Optional — defaults to the Railway dev URL below.
-   export AMUND_ENDPOINT=https://api.morseai.dev/api/v1/traces/batch
+   export AMUND_ENDPOINT=https://api.amundai.com/api/v1/traces/batch
    ```
 
 3. SDK deps installed:
@@ -41,7 +41,7 @@ pnpm dogfood:langgraph    # ~3 spans
 pnpm dogfood:all          # all three
 ```
 
-Each script prints the trace id it emitted; check `https://app-docs.morsehq.dev/traces/{traceId}` (dev dashboard) to see the rendered tree.
+Each script prints the trace id it emitted; check `https://dev-app.amundai.com/traces/{traceId}` (dev dashboard) to see the rendered tree.
 
 ## Cost
 

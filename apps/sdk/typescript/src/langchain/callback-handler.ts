@@ -1,15 +1,15 @@
 /**
- * `@amundai/sdk/langchain` — `MorseCallbackHandler` for plain LangChain
+ * `@amundai/sdk/langchain` — `AmundCallbackHandler` for plain LangChain
  * (chains, LLMs, tools, retrievers). Port of
  * `apps/sdk/python/src/amund/adapters/langchain.py` (MHQ-482).
  *
  * Usage:
  *
  * ```ts
- * import { MorseCallbackHandler } from "@amundai/sdk/langchain";
+ * import { AmundCallbackHandler } from "@amundai/sdk/langchain";
  * import * as amund from "@amundai/sdk";
  *
- * const handler = new MorseCallbackHandler({ agentName: "my-agent" });
+ * const handler = new AmundCallbackHandler({ agentName: "my-agent" });
  * await amund.run({ agentName: "my-agent" }, async () => {
  *   await chain.invoke(input, { callbacks: [handler] });
  * });
@@ -24,8 +24,8 @@
  *
  * ## Deviations from the Python adapter (see PR report for full rationale)
  *
- * 1. **No auto-trace creation.** Python's `MorseCallbackHandler` calls
- *    `morse_ai.tracing.run(...)` itself when no trace is active (contextvars
+ * 1. **No auto-trace creation.** Python's `AmundCallbackHandler` calls
+ *    `amund.tracing.run(...)` itself when no trace is active (contextvars
  *    support manually entering/exiting a context across independent callback
  *    invocations). The TS SDK's trace context is `AsyncLocalStorage`-based
  *    (`_internal/tracing.ts`), which only supports the `als.run(store, fn)`
@@ -37,7 +37,7 @@
  *    (returns `null`) when there is no active trace, exactly like this file.
  * 2. **No structural subclass relationship with `../langgraph/`.** The task
  *    brief notes that Python's `langgraph.py::LangGraphCallbackHandler`
- *    subclasses `langchain.py::MorseCallbackHandler`. `@langchain/core`'s
+ *    subclasses `langchain.py::AmundCallbackHandler`. `@langchain/core`'s
  *    `BaseCallbackHandler` surface is identical for plain chains and for
  *    LangGraph graphs (LangGraph JS is built on `@langchain/core`
  *    callbacks), so structurally the two TS adapters COULD share a base.
@@ -48,7 +48,7 @@
  *    same conventions (span-emission via `startSpan`, `absorbErrorsSync`
  *    everywhere, `metadata.adapter` tagging), independently implemented.
  * 3. **No cost computation.** Python's `on_llm_end` calls
- *    `morse_ai.pricing.calculate_cost` and `merge_provider_reported_cost`.
+ *    `amund.pricing.calculate_cost` and `merge_provider_reported_cost`.
  *    Neither has a TS port yet (owned by a separate parallel MHQ-482 gap).
  *    Token counts/model are still captured; `cost_usd` is left unset until
  *    the pricing gap lands.
@@ -84,7 +84,7 @@ import type {
 /* ------------------------------------------------------------------------ */
 
 const ADAPTER = "langchain-js" as const;
-const HANDLER_NAME = "morse_callback_handler";
+const HANDLER_NAME = "amund_callback_handler";
 const DEFAULT_AGENT_NAME = "langchain-agent";
 
 // AGE-260 port: cap on the JSON-serialized size of any single input_data /
@@ -95,7 +95,7 @@ const MAX_STATE_PAYLOAD_BYTES = 64 * 1024; // 64 KB JSON
 /*  Public options                                                          */
 /* ------------------------------------------------------------------------ */
 
-export interface MorseCallbackHandlerOptions {
+export interface AmundCallbackHandlerOptions {
   /** Falls back to `"langchain-agent"` when unset. Only used for documentation
    * purposes on this handler instance — the actual trace's agent name is set
    * by whatever `amund.run()` / `amund.runTraced()` call wraps the invocation. */
@@ -156,7 +156,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 /**
  * Coerce arbitrary LangChain chain/tool/retriever input or output into a
  * dict payload the wire schema requires (`SpanData.input_data` /
- * `output_data`). Port of Python's `MorseCallbackHandler._ensure_dict`:
+ * `output_data`). Port of Python's `AmundCallbackHandler._ensure_dict`:
  *
  * - `null` / `undefined`           → `undefined` (legitimately absent)
  * - plain object                   → unchanged
@@ -377,10 +377,10 @@ export function extractOutputText(response: LLMResultLike | null | undefined): s
 }
 
 /* ------------------------------------------------------------------------ */
-/*  MorseCallbackHandler                                                    */
+/*  AmundCallbackHandler                                                    */
 /* ------------------------------------------------------------------------ */
 
-export class MorseCallbackHandler implements CallbackHandlerSurface {
+export class AmundCallbackHandler implements CallbackHandlerSurface {
   /** Required by LangChain's `BaseCallbackHandler` interface. */
   public readonly name: string = HANDLER_NAME;
 
@@ -406,7 +406,7 @@ export class MorseCallbackHandler implements CallbackHandlerSurface {
     }
   }
 
-  constructor(options?: MorseCallbackHandlerOptions) {
+  constructor(options?: AmundCallbackHandlerOptions) {
     this.explicitAgentName = options?.agentName || undefined;
     this.agentName =
       options?.agentName && options.agentName.length > 0 ? options.agentName : DEFAULT_AGENT_NAME;
@@ -609,7 +609,7 @@ export class MorseCallbackHandler implements CallbackHandlerSurface {
 
 const _handleChainStart = absorbErrorsSync(
   (
-    self: MorseCallbackHandler,
+    self: AmundCallbackHandler,
     chain: SerializedLike | null | undefined,
     inputs: Record<string, unknown>,
     runId: string,
@@ -622,9 +622,9 @@ const _handleChainStart = absorbErrorsSync(
     // identity reaches a callback handler.
     if (metadata) adoptThreadId(metadata.thread_id ?? metadata.threadId);
   },
-  { fingerprint: "morse.langchain.handleChainStart" },
+  { fingerprint: "amund.langchain.handleChainStart" },
 ) as (
-  self: MorseCallbackHandler,
+  self: AmundCallbackHandler,
   chain: SerializedLike | null | undefined,
   inputs: Record<string, unknown>,
   runId: string,
@@ -632,22 +632,22 @@ const _handleChainStart = absorbErrorsSync(
 ) => void;
 
 const _handleChainEnd = absorbErrorsSync(
-  (self: MorseCallbackHandler, outputs: Record<string, unknown>, runId: string): void => {
+  (self: AmundCallbackHandler, outputs: Record<string, unknown>, runId: string): void => {
     self._closeSpan(runId, outputs);
   },
-  { fingerprint: "morse.langchain.handleChainEnd" },
-) as (self: MorseCallbackHandler, outputs: Record<string, unknown>, runId: string) => void;
+  { fingerprint: "amund.langchain.handleChainEnd" },
+) as (self: AmundCallbackHandler, outputs: Record<string, unknown>, runId: string) => void;
 
 const _handleChainError = absorbErrorsSync(
-  (self: MorseCallbackHandler, err: unknown, runId: string): void => {
+  (self: AmundCallbackHandler, err: unknown, runId: string): void => {
     self._closeSpan(runId, undefined, err ?? new Error("langchain chain error"));
   },
-  { fingerprint: "morse.langchain.handleChainError" },
-) as (self: MorseCallbackHandler, err: unknown, runId: string) => void;
+  { fingerprint: "amund.langchain.handleChainError" },
+) as (self: AmundCallbackHandler, err: unknown, runId: string) => void;
 
 const _handleLLMStart = absorbErrorsSync(
   (
-    self: MorseCallbackHandler,
+    self: AmundCallbackHandler,
     llm: SerializedLike | null | undefined,
     prompts: string[],
     runId: string,
@@ -670,9 +670,9 @@ const _handleLLMStart = absorbErrorsSync(
       handle.span.model = modelName;
     }
   },
-  { fingerprint: "morse.langchain.handleLLMStart" },
+  { fingerprint: "amund.langchain.handleLLMStart" },
 ) as (
-  self: MorseCallbackHandler,
+  self: AmundCallbackHandler,
   llm: SerializedLike | null | undefined,
   prompts: string[],
   runId: string,
@@ -707,7 +707,7 @@ function toolsFromExtra(extra: Record<string, unknown> | undefined): unknown {
 
 const _handleChatModelStart = absorbErrorsSync(
   (
-    self: MorseCallbackHandler,
+    self: AmundCallbackHandler,
     llm: SerializedLike | null | undefined,
     messages: BaseMessageLike[][],
     runId: string,
@@ -731,9 +731,9 @@ const _handleChatModelStart = absorbErrorsSync(
       if (contextSegments.length > 0) handle.span.context_segments = contextSegments;
     }
   },
-  { fingerprint: "morse.langchain.handleChatModelStart" },
+  { fingerprint: "amund.langchain.handleChatModelStart" },
 ) as (
-  self: MorseCallbackHandler,
+  self: AmundCallbackHandler,
   llm: SerializedLike | null | undefined,
   messages: BaseMessageLike[][],
   runId: string,
@@ -741,7 +741,7 @@ const _handleChatModelStart = absorbErrorsSync(
 ) => void;
 
 const _handleLLMEnd = absorbErrorsSync(
-  (self: MorseCallbackHandler, response: LLMResultLike, runId: string): void => {
+  (self: AmundCallbackHandler, response: LLMResultLike, runId: string): void => {
     const handle = self._getSpan(runId);
     const outputText = extractOutputText(response);
 
@@ -780,19 +780,19 @@ const _handleLLMEnd = absorbErrorsSync(
 
     self._closeSpan(runId, { text: outputText });
   },
-  { fingerprint: "morse.langchain.handleLLMEnd" },
-) as (self: MorseCallbackHandler, response: LLMResultLike, runId: string) => void;
+  { fingerprint: "amund.langchain.handleLLMEnd" },
+) as (self: AmundCallbackHandler, response: LLMResultLike, runId: string) => void;
 
 const _handleLLMError = absorbErrorsSync(
-  (self: MorseCallbackHandler, err: unknown, runId: string): void => {
+  (self: AmundCallbackHandler, err: unknown, runId: string): void => {
     self._closeSpan(runId, undefined, err ?? new Error("langchain llm error"));
   },
-  { fingerprint: "morse.langchain.handleLLMError" },
-) as (self: MorseCallbackHandler, err: unknown, runId: string) => void;
+  { fingerprint: "amund.langchain.handleLLMError" },
+) as (self: AmundCallbackHandler, err: unknown, runId: string) => void;
 
 const _handleToolStart = absorbErrorsSync(
   (
-    self: MorseCallbackHandler,
+    self: AmundCallbackHandler,
     tool: SerializedLike | null | undefined,
     input: string,
     runId: string,
@@ -800,31 +800,31 @@ const _handleToolStart = absorbErrorsSync(
     const toolName = resolveNameNameFirst(tool, "tool");
     self._openSpan(runId, toolName, "tool", { input });
   },
-  { fingerprint: "morse.langchain.handleToolStart" },
+  { fingerprint: "amund.langchain.handleToolStart" },
 ) as (
-  self: MorseCallbackHandler,
+  self: AmundCallbackHandler,
   tool: SerializedLike | null | undefined,
   input: string,
   runId: string,
 ) => void;
 
 const _handleToolEnd = absorbErrorsSync(
-  (self: MorseCallbackHandler, output: unknown, runId: string): void => {
+  (self: AmundCallbackHandler, output: unknown, runId: string): void => {
     self._closeSpan(runId, { output: String(output) });
   },
-  { fingerprint: "morse.langchain.handleToolEnd" },
-) as (self: MorseCallbackHandler, output: unknown, runId: string) => void;
+  { fingerprint: "amund.langchain.handleToolEnd" },
+) as (self: AmundCallbackHandler, output: unknown, runId: string) => void;
 
 const _handleToolError = absorbErrorsSync(
-  (self: MorseCallbackHandler, err: unknown, runId: string): void => {
+  (self: AmundCallbackHandler, err: unknown, runId: string): void => {
     self._closeSpan(runId, undefined, err ?? new Error("langchain tool error"));
   },
-  { fingerprint: "morse.langchain.handleToolError" },
-) as (self: MorseCallbackHandler, err: unknown, runId: string) => void;
+  { fingerprint: "amund.langchain.handleToolError" },
+) as (self: AmundCallbackHandler, err: unknown, runId: string) => void;
 
 const _handleRetrieverStart = absorbErrorsSync(
   (
-    self: MorseCallbackHandler,
+    self: AmundCallbackHandler,
     retriever: SerializedLike | null | undefined,
     query: string,
     runId: string,
@@ -835,16 +835,16 @@ const _handleRetrieverStart = absorbErrorsSync(
       "retriever";
     self._openSpan(runId, String(retrieverName), "retriever", { query });
   },
-  { fingerprint: "morse.langchain.handleRetrieverStart" },
+  { fingerprint: "amund.langchain.handleRetrieverStart" },
 ) as (
-  self: MorseCallbackHandler,
+  self: AmundCallbackHandler,
   retriever: SerializedLike | null | undefined,
   query: string,
   runId: string,
 ) => void;
 
 const _handleRetrieverEnd = absorbErrorsSync(
-  (self: MorseCallbackHandler, documents: DocumentLike[], runId: string): void => {
+  (self: AmundCallbackHandler, documents: DocumentLike[], runId: string): void => {
     // RAGQ-01 (@beta): ranked chunks {rank, id, content<=2KB, score, source}
     // (max 10) plus the legacy 200-char content_preview.
     const docsOut = buildDocuments(documents).map((d) => ({
@@ -858,15 +858,15 @@ const _handleRetrieverEnd = absorbErrorsSync(
       documents: docsOut,
     });
   },
-  { fingerprint: "morse.langchain.handleRetrieverEnd" },
-) as (self: MorseCallbackHandler, documents: DocumentLike[], runId: string) => void;
+  { fingerprint: "amund.langchain.handleRetrieverEnd" },
+) as (self: AmundCallbackHandler, documents: DocumentLike[], runId: string) => void;
 
 const _handleRetrieverError = absorbErrorsSync(
-  (self: MorseCallbackHandler, err: unknown, runId: string): void => {
+  (self: AmundCallbackHandler, err: unknown, runId: string): void => {
     self._closeSpan(runId, undefined, err ?? new Error("langchain retriever error"));
   },
-  { fingerprint: "morse.langchain.handleRetrieverError" },
-) as (self: MorseCallbackHandler, err: unknown, runId: string) => void;
+  { fingerprint: "amund.langchain.handleRetrieverError" },
+) as (self: AmundCallbackHandler, err: unknown, runId: string) => void;
 
 /* ------------------------------------------------------------------------ */
 /*  Optional peer-dep: real BaseCallbackHandler                              */
@@ -888,25 +888,25 @@ async function loadLangChainCoreCallbacks(): Promise<LangChainCoreCallbacksModul
 
 /**
  * Best-effort: if `@langchain/core/callbacks/base` is installed at runtime,
- * return a `MorseCallbackHandler`-shaped class whose prototype chain
+ * return a `AmundCallbackHandler`-shaped class whose prototype chain
  * includes the real `BaseCallbackHandler` (for users relying on
  * `instanceof BaseCallbackHandler` checks). Otherwise return the duck-typed
- * `MorseCallbackHandler` defined above. Mirrors `../langgraph/callback-handler.ts`'s
+ * `AmundCallbackHandler` defined above. Mirrors `../langgraph/callback-handler.ts`'s
  * `getCallbackHandlerClass()`.
  */
-export async function getCallbackHandlerClass(): Promise<typeof MorseCallbackHandler> {
+export async function getCallbackHandlerClass(): Promise<typeof AmundCallbackHandler> {
   const mod = await loadLangChainCoreCallbacks();
   const Base = mod?.BaseCallbackHandler;
-  if (!Base) return MorseCallbackHandler;
+  if (!Base) return AmundCallbackHandler;
 
-  class MorseCallbackHandlerWithBase extends (Base as unknown as {
+  class AmundCallbackHandlerWithBase extends (Base as unknown as {
     new (...args: unknown[]): object;
   }) {
     public readonly name: string = HANDLER_NAME;
-    private readonly _av: MorseCallbackHandler;
-    constructor(options?: MorseCallbackHandlerOptions) {
+    private readonly _av: AmundCallbackHandler;
+    constructor(options?: AmundCallbackHandlerOptions) {
       super();
-      this._av = new MorseCallbackHandler(options);
+      this._av = new AmundCallbackHandler(options);
     }
     handleChainStart(
       chain: SerializedLike,
@@ -975,5 +975,5 @@ export async function getCallbackHandlerClass(): Promise<typeof MorseCallbackHan
       this._av.handleRetrieverError(err, runId);
     }
   }
-  return MorseCallbackHandlerWithBase as unknown as typeof MorseCallbackHandler;
+  return AmundCallbackHandlerWithBase as unknown as typeof AmundCallbackHandler;
 }

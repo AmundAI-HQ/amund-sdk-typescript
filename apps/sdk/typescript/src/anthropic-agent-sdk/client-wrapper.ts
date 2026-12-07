@@ -33,7 +33,7 @@ import type { ClaudeSDKClientLike, ClaudeSDKQueryOptions, SDKMessageLike } from 
 /*  Module-level install sentinels                                           */
 /* ------------------------------------------------------------------------ */
 
-const WRAPPED_CLIENT = Symbol.for("morse.anthropic-agent-sdk.wrapped");
+const WRAPPED_CLIENT = Symbol.for("amund.anthropic-agent-sdk.wrapped");
 /* ------------------------------------------------------------------------ */
 /*  Public API                                                               */
 /* ------------------------------------------------------------------------ */
@@ -116,7 +116,7 @@ export const instrumentClaudeAgentSDK: (
     if (client && isClient(client)) return wrapClaudeAgentSDK(client, maybeOptions);
     return false;
   },
-  { fingerprint: "morse.adapters.anthropic-agent-sdk.install" },
+  { fingerprint: "amund.adapters.anthropic-agent-sdk.install" },
 );
 
 /** True when a wrapped Claude Agent SDK client is passed in. */

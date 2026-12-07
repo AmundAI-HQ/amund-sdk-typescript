@@ -32,7 +32,7 @@ export type SpanStatus = "completed" | "failed" | "timed_out";
 /**
  * Wire-format shape of one context segment carried on an LLM span.
  *
- * Mirrors the Python `morse.context.ContextSegmentDict` — keep both
+ * Mirrors the Python `amund.context.ContextSegmentDict` — keep both
  * sides in lockstep with the backend `ContextSegmentIn` Pydantic schema.
  *
  * - `tokens` is intentionally optional on the wire; the server tokenizes

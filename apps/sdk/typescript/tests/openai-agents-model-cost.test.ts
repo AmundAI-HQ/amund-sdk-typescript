@@ -15,7 +15,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { MorseTraceProcessor } from "../src/openai-agents/trace-processor";
+import { AmundTraceProcessor } from "../src/openai-agents/trace-processor";
 
 interface FakeSpan {
   model?: string;
@@ -25,8 +25,8 @@ interface FakeSpan {
   cost_usd?: number;
 }
 
-function processorWithOpenSpan(span: FakeSpan, responseId: string): MorseTraceProcessor {
-  const proc = new MorseTraceProcessor();
+function processorWithOpenSpan(span: FakeSpan, responseId: string): AmundTraceProcessor {
+  const proc = new AmundTraceProcessor();
   // Reach into the response-span registry the way onSpanEnd would have left it.
   (
     proc as unknown as { closedResponseSpans: Map<string, { span: FakeSpan }> }

@@ -47,7 +47,7 @@ export const LEVEL_DEBUG = "debug";
 const VALID_LEVELS: ReadonlySet<string> = new Set([LEVEL_OFF, LEVEL_ERROR, LEVEL_DEBUG]);
 
 /**
- * Learned from the `X-Morse-Diagnostics` response header on traffic the SDK is
+ * Learned from the `X-Amund-Diagnostics` response header on traffic the SDK is
  * already sending. `error` until a header says otherwise — matching the server
  * model's default, so behaviour before the first response matches after.
  */
@@ -111,7 +111,7 @@ export const REASON_SEND_FAILED = "send_failed";
  */
 const REASON_HINTS: Record<string, string> = {
   [REASON_AUTH_REJECTED]:
-    "Amund rejected your API key (wrong, revoked or expired); check AMUND_API_KEY (or MORSE_API_KEY)",
+    "Amund rejected your API key (wrong, revoked or expired); check AMUND_API_KEY",
   [REASON_QUOTA_REJECTED]:
     "Amund is rate limiting or over quota for this key; telemetry is being lost",
   [REASON_ENDPOINT_REJECTED]: "Amund rejected the request; check the endpoint URL and SDK version",
@@ -181,7 +181,7 @@ export function dropWarning(
   const count = `${quantity} ${category}(s)`;
   if (reason === REASON_AUTH_REJECTED) {
     const status = detail?.status ?? "401/403";
-    return `amund: Amund rejected the API key (${status}): ${count} dropped. Check AMUND_API_KEY (or MORSE_API_KEY) or get a new key in Settings → API keys.`;
+    return `amund: Amund rejected the API key (${status}): ${count} dropped. Check AMUND_API_KEY or get a new key in Settings → API keys.`;
   }
   if (detail?.unreachable && (reason === REASON_RETRY_EXHAUSTED || reason === REASON_SEND_FAILED)) {
     const host = detail.host ?? "the Amund API";
@@ -316,34 +316,23 @@ export function checkRateLimit(fingerprint: string): boolean {
  * elided. Over-eliding costs us a debugging detail; under-eliding would ship
  * the customer's file layout.
  *
- * **Every package name the SDK code has ever shipped under must be listed.**
- * Since the Amund rebrand the package is published as `@amundai/sdk` (also the in-repo
- * workspace name), so customer installs live at `@amundai/sdk/...`. Older
- * installs live at `@morsehq-dev/sdk/...` (the pre-rebrand npm name, which
- * is now shipped only as a re-export shim) and older checkouts used the
- * workspace name `@morsehq/sdk`. `amund-sdk` / `morse-sdk` cover repo checkouts.
-
+ * **Every package name this SDK code ships under must be listed.** The package
+ * is published as `@amundai/sdk` (also the in-repo workspace name), so customer
+ * installs live at `@amundai/sdk/...`; `amund-sdk` covers repo checkouts.
+ *
  * Listing only the in-repo name is what shipped through 0.5.0-rc.4: no frame
  * in any published build was recognised as ours, so every stack collapsed to
  * `[{elided: n}]` and diagnostics could not say where the SDK broke. Verified
  * against the published rc4 artifact on 2026-08-07.
  *
- * Matched as exact scoped-package substrings rather than a bare `morsehq`, to
+ * Matched as exact package substrings rather than a bare `amund`, to
  * keep the fail-closed property: a customer directory that merely contains our
  * name must not cause their frames to be transmitted in full.
  */
-const MORSE_PATH_MARKERS = [
-  "@amundai/sdk",
-  "@morsehq/sdk",
-  "@morsehq-dev/sdk",
-  "amund-sdk",
-  "morse-sdk",
-  "/morse/",
-  "morse_ai",
-];
+const AMUND_PATH_MARKERS = ["@amundai/sdk", "amund-sdk"];
 
-function isMorseFrame(line: string): boolean {
-  return MORSE_PATH_MARKERS.some((marker) => line.includes(marker));
+function isAmundFrame(line: string): boolean {
+  return AMUND_PATH_MARKERS.some((marker) => line.includes(marker));
 }
 
 /** Parse `at fn (file:line:col)` into its parts, best-effort. */
@@ -369,7 +358,7 @@ export function buildScopedStack(error: unknown): Array<Record<string, unknown>>
     let elided = 0;
     for (const raw of stack.split("\n")) {
       if (!raw.trim().startsWith("at ")) continue; // the message line
-      if (isMorseFrame(raw)) {
+      if (isAmundFrame(raw)) {
         if (elided > 0) {
           frames.push({ elided });
           elided = 0;
@@ -506,7 +495,7 @@ export function warnUnsentRunsAtExit(): void {
     unsentNoKeyRuns = 0;
     if (count > 0) {
       console.warn(
-        `amund: ${count} run(s) not sent: no API key (set AMUND_API_KEY or call init(); MORSE_API_KEY still works)`,
+        `amund: ${count} run(s) not sent: no API key (set AMUND_API_KEY or call init())`,
       );
     }
   } catch {
@@ -662,7 +651,7 @@ export async function flushOnce(): Promise<void> {
     if (drained.length > 0) {
       batch.push({
         kind: "counters",
-        fingerprint: "morse.transport.delivery",
+        fingerprint: "amund.transport.delivery",
         counters: drained,
         sdk_language: "typescript",
         sdk_version: sdkVersion(),
@@ -691,7 +680,7 @@ export async function flushOnce(): Promise<void> {
       recordResult(false);
       return;
     }
-    setLevel(response.headers.get("X-Morse-Diagnostics"));
+    setLevel(response.headers.get("X-Amund-Diagnostics"));
     recordResult(response.ok);
   } catch {
     // The flush loop must outlive any single batch.
@@ -700,7 +689,7 @@ export async function flushOnce(): Promise<void> {
 
 // MHQ-927: the live client's configuration, pushed in by `init()`.
 //
-// Python's `_resolve_target` reads `morse_ai._client` first and only falls
+// Python's `_resolve_target` reads `amund._client` first and only falls
 // back to the environment. TS read the environment ONLY, so a consumer who
 // configured the SDK programmatically — `amund.init({ apiKey, endpoint })`,
 // the idiomatic and documented form — had no resolvable target and every

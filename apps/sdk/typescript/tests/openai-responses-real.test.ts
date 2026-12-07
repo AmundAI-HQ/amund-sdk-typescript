@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 
 import OpenAI from "openai";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { type OpenAiClientLike, wrapOpenAI } from "../src/openai/index";
 
 const CHAT_BODY = {
@@ -64,17 +64,17 @@ function client(): OpenAI {
 }
 
 beforeEach(() => {
-  morse._resetForTesting();
-  morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+  amund._resetForTesting();
+  amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
 });
 
 afterEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
 });
 
 it("MHQ-1411: chat.completions.create and responses.create each record an llm span", async () => {
   const wrapped = wrapOpenAI(client() as unknown as OpenAiClientLike) as unknown as OpenAI;
-  await morse.run({ agentName: "openai-two-apis" }, async () => {
+  await amund.run({ agentName: "openai-two-apis" }, async () => {
     await wrapped.chat.completions.create({
       model: "gpt-4o-mini",
       messages: [{ role: "user", content: "hi" }],
@@ -82,7 +82,7 @@ it("MHQ-1411: chat.completions.create and responses.create each record an llm sp
     const r = await wrapped.responses.create({ model: "gpt-4o-mini", input: "say hello" });
     expect(r.output_text).toBe("hello");
   });
-  const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+  const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
   const llm = last!.spans.filter((s) => s.type === "llm");
   expect(llm.map((s) => s.name).sort()).toEqual([
     "openai.chat.completions.create",

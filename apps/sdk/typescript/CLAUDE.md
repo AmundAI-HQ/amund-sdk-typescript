@@ -2,7 +2,7 @@
 
 ## Status
 
-V2 SDK shipped in **Phase 6c** with module-level singleton API (`morse.init()`, `morse.track()`, `morse.batchTrack()`, `morse.run()` / `runTraced()`, `morse.span()`, `morse.flush()`, `morse.shutdown()`) plus a Vercel AI sub-export at `@amundai/sdk/vercel-ai` and a low-level Anthropic Messages adapter at `@amundai/sdk/anthropic`.
+V2 SDK shipped in **Phase 6c** with module-level singleton API (`amund.init()`, `amund.track()`, `amund.batchTrack()`, `amund.run()` / `runTraced()`, `amund.span()`, `amund.flush()`, `amund.shutdown()`) plus a Vercel AI sub-export at `@amundai/sdk/vercel-ai` and a low-level Anthropic Messages adapter at `@amundai/sdk/anthropic`.
 
 W3C Trace Context (`traceparent`) is exposed at the top level via `injectTraceparent` / `extractTraceparent` / `injectIntoRequestInit`. Server-side trace propagation uses `node:async_hooks.AsyncLocalStorage` when available, with a module-global fallback for the browser.
 
@@ -10,11 +10,11 @@ W3C Trace Context (`traceparent`) is exposed at the top level via `injectTracepa
 
 - `@amundai/sdk/anthropic-agent-sdk` — wraps a client-shaped object from `@anthropic-ai/claude-agent-sdk` (anything with a `.query` method). **NOT `ClaudeSDKClient`** — see the MHQ-936 note below
 - `@amundai/sdk/openai-agents` — wraps `Runner` from `@openai/agents`
-- `@amundai/sdk/langgraph` — `MorseCallbackHandler` for `@langchain/langgraph` (langgraphjs)
+- `@amundai/sdk/langgraph` — `AmundCallbackHandler` for `@langchain/langgraph` (langgraphjs)
 
 These share an internal `_agent-sdk-common/` module (span-emitter, redaction, context-propagation) that should NOT be re-exported. All three adapters use the same metadata schema — `subagent.spawn` modeled as `type=agent` + `metadata.spawn_kind="subagent"`, `hook` modeled as `type=tool` + `metadata.tool_kind="hook"` until the backend `SpanType` enum gains native variants. **Agent handoffs are no longer one of these stand-ins**: MHQ-1025 added a native `SpanType.HANDOFF`, so `@amundai/sdk/openai-agents` emits a real `type=handoff` span (named `from → to`, metadata `{from_agent, to_agent}`) via `emitHandoffSpan` alongside the subagent span for the target. Both SDKs now agree on that shape — keep them in lockstep.
 
-**MHQ-482** added `@amundai/sdk/langchain` — `MorseCallbackHandler` for plain `@langchain/core` (chains/LLMs/tools/retrievers), a structural sibling of `@amundai/sdk/langgraph` (not a subclass — see `src/langchain/callback-handler.ts`'s file header for why). It does NOT auto-create a trace when none is active (callers must wrap invocations in `morse.run()` / `runAsync()`) and does NOT compute `cost_usd` yet (no TS pricing module exists). It introduced a real `SpanType.RETRIEVER = "retriever"` value in `_internal/spans.ts` (Python already had this; the other two adapters' `hook`/`subagent` fallback-via-metadata pattern was not needed here).
+**MHQ-482** added `@amundai/sdk/langchain` — `AmundCallbackHandler` for plain `@langchain/core` (chains/LLMs/tools/retrievers), a structural sibling of `@amundai/sdk/langgraph` (not a subclass — see `src/langchain/callback-handler.ts`'s file header for why). It does NOT auto-create a trace when none is active (callers must wrap invocations in `amund.run()` / `runAsync()`) and does NOT compute `cost_usd` yet (no TS pricing module exists). It introduced a real `SpanType.RETRIEVER = "retriever"` value in `_internal/spans.ts` (Python already had this; the other two adapters' `hook`/`subagent` fallback-via-metadata pattern was not needed here).
 
 **MHQ-758** (OSS dogfooding, `bizops/dogfood/ai-sdk-preview-rag.md`) found that `@amundai/sdk/vercel-ai`'s original design — reassigning `ai`'s named exports in place (`aiModule.streamText = wrapped`) — silently failed against every real install of `ai`: it's pure ESM, and Node exposes its exports as non-configurable getter-only properties even through the CJS `require()` interop path, so the assignment threw and was swallowed by `absorbErrorsAsync`. Unlike `@anthropic-ai/sdk` (patches `Messages.prototype.create`, a plain mutable class property), `ai`'s functions have no prototype to patch. Fixed by replacing `instrumentVercelAI()`/`uninstallVercelAI()`/`isVercelAIInstalled()` (module-mutation) with `createTracedVercelAI()`, which resolves the real `ai` module once and returns traced _replacement_ functions the customer imports and calls instead — no mutation, so it can't hit a frozen-export wall. Consequence: `ai` moved from `FULL_INSTALL_TARGETS` to `DETECT_ONLY_TARGETS` in `_internal/auto-detect.ts` — there is nothing left to silently monkey-patch, so it can no longer be truly zero-config; auto-detect logs a one-time hint pointing at `createTracedVercelAI()` instead. Since SDK publishing is paused (no external consumers yet), this was a straight breaking-change swap, not a deprecate-and-add.
 
@@ -50,21 +50,17 @@ Deleted with this change: `findClientPrototypeCarrier`,
 and `uninstallClaudeAgentSDK` (which only undid a patch that could never apply).
 `wrapClaudeAgentSDK` remains for any object exposing `.query`.
 
-## Package names (Amund rebrand, founder decision 2026-11-25)
+## Names (0.10.0: Amund only, founder decision 2026-12-06)
 
-- `apps/sdk/typescript` is **`@amundai/sdk`**, in the workspace and on npm. No publish-time rename.
-- `compat/morsehq-dev-sdk/` is **`@morsehq-dev/sdk`**, a re-export shim published at the same
-  version. Its `exports` map must equal `@amundai/sdk`'s and its version must match: after adding
-  a subpath or bumping the version, run `node scripts/build.mjs --write` there.
-  `tests/pack-published.test.ts` and the release workflow fail on drift.
-- Env vars are read through `_internal/env.ts::readSdkEnv("NAME")` (`AMUND_NAME`, then
-  `MORSE_NAME`). Never read `process.env.MORSE_*` / `AMUND_*` directly;
-  `tests/env-amund-fallback.test.ts` fails if you do.
-- OTLP span/resource attributes are emitted as `amund.*` only (founder decision 2026-11-27; the
-  old `morse.*` keys are gone, see CHANGELOG). Other wire strings keep their `morse` names
-  (`morse_ai.*` internal resource keys, `X-Morse-*` headers, `morse-typescript` tracer +
-  User-Agent, `@morsehq/instrumentation-*` scopes). Renaming any of them is an API change, not a
-  rebrand edit.
+- `apps/sdk/typescript` is **`@amundai/sdk`**, in the workspace and on npm. No publish-time rename,
+  and no compatibility package: the pre-rebrand npm package gets no release from 0.10.0 on.
+- Env vars are read through `_internal/env.ts::readSdkEnv("NAME")` (`AMUND_NAME` only; there is
+  no fallback prefix). Never read `process.env.AMUND_*` directly; `tests/env-amund.test.ts` fails
+  if you do.
+- Every wire name is Amund: `amund.*` span/resource attributes, `X-Amund-*` headers (read from
+  responses too), `amund-typescript/<version>` User-Agent, `amund-sdk-ts` default service name,
+  `@amundai/instrumentation-*` scopes, `Symbol.for("amund.*")` sentinels. Renaming any of them is
+  an API change that needs the API to accept the new name in prod first.
 
 ## Sibling SDKs
 
@@ -104,7 +100,7 @@ Scenario 2f (MHQ-1052) is on the JSON path for a second reason on top of 2e's: i
 Run locally:
 
 ```sh
-MORSE_API_KEY=mhq_dev_... pnpm dogfood:smoke
+AMUND_API_KEY=mhq_dev_... pnpm dogfood:smoke
 ```
 
 See `openspec/changes/2026-05-27-sdk-wire-format-contract-tests/` for the rationale + escalation path to an ephemeral-Postgres contract suite if the dev-env smoke proves insufficient.

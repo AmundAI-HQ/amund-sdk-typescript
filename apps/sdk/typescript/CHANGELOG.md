@@ -12,6 +12,66 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+## [0.10.0] — not yet published
+
+**Breaking: every Morse name is now Amund, with no aliases** (founder decision 2026-12-06, a clean
+break while there are no external customers). Every name a user can import, set, send or receive
+changed. There are no deprecated aliases and no compatibility package.
+
+**Do not publish until the Amund API accepts the `X-Amund-*` headers and `amund.*` keys in prod.**
+0.10.0 sends only the new names.
+
+### Public exports
+
+| Old (0.9.x)                                                                   | New (0.10.0)                                                                  |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `MorseCallbackHandler` (`/langgraph`, `/langchain`)                           | `AmundCallbackHandler`                                                        |
+| `MorseCallbackHandlerOptions`                                                 | `AmundCallbackHandlerOptions`                                                 |
+| `BaseMorseCallbackHandler` (`/langgraph`)                                     | `BaseAmundCallbackHandler`                                                    |
+| `ComposedMorseCallbackHandlerOptions` (`/langgraph`)                          | `ComposedAmundCallbackHandlerOptions`                                         |
+| `MorseTraceProcessor` (`/openai-agents`)                                      | `AmundTraceProcessor`                                                         |
+| `MorseTraceProcessorOptions` (`/openai-agents`)                               | `AmundTraceProcessorOptions`                                                  |
+| `installMorseTraceProcessor` (`/openai-agents`)                               | `installAmundTraceProcessor`                                                  |
+| `morseTelemetry` (`/vercel-ai`)                                               | `amundTelemetry`                                                              |
+| `morseTracer` (`/vercel-ai`)                                                  | `amundTracer`                                                                 |
+| `MorseTelemetryOptions` / `MorseTelemetrySettings` / `MorseTelemetryMetadata` | `AmundTelemetryOptions` / `AmundTelemetrySettings` / `AmundTelemetryMetadata` |
+| `MorseTracerOptions` (`/vercel-ai`)                                           | `AmundTracerOptions`                                                          |
+| `_resetMorseTelemetryWarning` (`/vercel-ai`, test hook)                       | `_resetAmundTelemetryWarning`                                                 |
+| `morsePinoDestination` (`/integrations/pino`)                                 | `amundPinoDestination`                                                        |
+
+### Environment variables
+
+`MORSE_*` is no longer read. Set the `AMUND_*` name instead (`MORSE_API_KEY` -> `AMUND_API_KEY`,
+`MORSE_ENDPOINT` -> `AMUND_ENDPOINT`, and so on for every variable).
+
+### Wire names
+
+| Old (0.9.x)                                                  | New (0.10.0)                                    |
+| ------------------------------------------------------------ | ----------------------------------------------- |
+| `morse_ai.source`, `morse_ai.framework` (resource keys)      | `amund.source`, `amund.framework`               |
+| `morse_app` (trace metadata)                                 | `amund_app`                                     |
+| `X-Morse-Diagnostics` (read from responses)                  | `X-Amund-Diagnostics`                           |
+| `X-Morse-Quota-Limit` / `-Remaining` / `-Reset` (read)       | `X-Amund-Quota-Limit` / `-Remaining` / `-Reset` |
+| User-Agent `morse-typescript/<version>`                      | `amund-typescript/<version>`                    |
+| OTel tracer scope `morse-typescript`                         | `amund-typescript`                              |
+| Instrumentation scopes `@morsehq/instrumentation-*`          | `@amundai/instrumentation-*`                    |
+| Default `service_name` `morse-sdk-ts`                        | `amund-sdk-ts`                                  |
+| `Symbol.for("morse.*")` global install sentinels             | `Symbol.for("amund.*")`                         |
+| Diagnostics fingerprints `morse.*`                           | `amund.*`                                       |
+| Redaction id placeholder `\uE000morse-id-N\uE000` (internal) | `\uE000amund-id-N\uE000`                        |
+
+The `amund.*` span and resource attributes are unchanged from 0.9.0.
+
+### Removed
+
+- The `MORSE_*` environment variable fallback (see above).
+- The `api.morseai.dev` alias host. `https://api.amundai.com` is the only built-in API host. An
+  `AMUND_ENDPOINT` that names another host is still used as given.
+- The `@morsehq-dev/sdk` compatibility package. It gets no 0.10.0; its published versions stay on
+  npm and re-export `@amundai/sdk` 0.9.0.
+- Stack frames under `@morsehq-dev/sdk` or `@morsehq/sdk` are no longer recognised as SDK frames
+  by self-diagnostics.
+
 ## [0.9.0] — 2026-12-05
 
 First stable release as `@amundai/sdk`. Breaking for anything that reads the SDK's exported OTLP spans:

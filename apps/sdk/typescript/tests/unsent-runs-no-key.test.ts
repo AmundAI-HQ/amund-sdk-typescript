@@ -1,7 +1,7 @@
 /**
  * MHQ-1787 — a run opened with no API key says so, loudly, once, at exit.
  *
- * With no `MORSE_API_KEY` and no `init()`, `morse.run()` keeps handing back a
+ * With no `AMUND_API_KEY` and no `init()`, `amund.run()` keeps handing back a
  * real-looking trace id (unchanged on purpose) while nothing is sent. The
  * first-use "SDK calls are silent no-ops" warning is easy to miss, so a single
  * warning at process exit names how many runs were not sent. No new public
@@ -10,21 +10,20 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import {
   warnUnsentRunsAtExit,
   _resetForTesting as resetDiagnostics,
 } from "../src/_internal/diagnostics";
 
-const WARNING =
-  "run(s) not sent: no API key (set AMUND_API_KEY or call init(); MORSE_API_KEY still works)";
+const WARNING = "run(s) not sent: no API key (set AMUND_API_KEY or call init())";
 
 let warn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
   resetDiagnostics();
-  for (const k of ["MORSE_API_KEY", "MORSE_ENDPOINT", "MORSE_DISABLED"]) delete process.env[k];
+  for (const k of ["AMUND_API_KEY", "AMUND_ENDPOINT", "AMUND_DISABLED"]) delete process.env[k];
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
@@ -39,10 +38,10 @@ const exitWarnings = (): string[] =>
 describe("MHQ-1787 — unsent runs warn once at exit", () => {
   it("counts runs opened with no key, keeps the trace id, warns once", async () => {
     const ids: string[] = [];
-    morse.run("x", (h) => {
+    amund.run("x", (h) => {
       ids.push(h._state.traceId);
     });
-    await morse.runTraced({ agentName: "y" }, async (h) => {
+    await amund.runTraced({ agentName: "y" }, async (h) => {
       ids.push(h._state.traceId);
     });
     expect(ids).toHaveLength(2);
@@ -54,17 +53,17 @@ describe("MHQ-1787 — unsent runs warn once at exit", () => {
     expect(exitWarnings()).toEqual([`amund: 2 ${WARNING}`]);
   });
 
-  it("does not warn when MORSE_DISABLED is a deliberate opt-out", () => {
-    process.env.MORSE_DISABLED = "1";
-    morse.run("x", () => {});
+  it("does not warn when AMUND_DISABLED is a deliberate opt-out", () => {
+    process.env.AMUND_DISABLED = "1";
+    amund.run("x", () => {});
     warnUnsentRunsAtExit();
     expect(exitWarnings()).toHaveLength(0);
   });
 
   it("does not warn when a key is set", () => {
-    process.env.MORSE_API_KEY = "av_test"; // pragma: allowlist secret
-    process.env.MORSE_ENDPOINT = "http://localhost:0";
-    morse.run("x", () => {});
+    process.env.AMUND_API_KEY = "av_test"; // pragma: allowlist secret
+    process.env.AMUND_ENDPOINT = "http://localhost:0";
+    amund.run("x", () => {});
     warnUnsentRunsAtExit();
     expect(exitWarnings()).toHaveLength(0);
   });

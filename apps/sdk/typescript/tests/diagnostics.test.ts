@@ -14,11 +14,11 @@ import { absorbErrorsSync } from "../src/_internal/errors";
 import { BatchTransport } from "../src/_internal/transport";
 
 const ENV_KEYS = [
-  "MORSE_API_KEY",
-  "MORSE_ENDPOINT",
-  "MORSE_SDK_DISABLE_TELEMETRY",
-  "MORSE_DISABLED",
-  "MORSE_SDK_DEBUG",
+  "AMUND_API_KEY",
+  "AMUND_ENDPOINT",
+  "AMUND_SDK_DISABLE_TELEMETRY",
+  "AMUND_DISABLED",
+  "AMUND_SDK_DEBUG",
 ];
 
 beforeEach(() => {
@@ -36,7 +36,7 @@ function sdkishError(): Error {
   const err = new Error("span_id missing");
   err.stack = [
     "Error: span_id missing",
-    "    at finishTrace (/app/node_modules/@morsehq/sdk/dist/tracing.js:336:11)",
+    "    at finishTrace (/app/node_modules/@amundai/sdk/dist/tracing.js:336:11)",
     "    at handler (/srv/customer-app/src/routes/checkout.ts:42:7)",
     "    at Server.run (/srv/customer-app/src/server.ts:11:3)",
   ].join("\n");
@@ -62,8 +62,8 @@ describe("SDKDIAG-01: emission", () => {
   });
 
   it("transmits nothing when there is nothing to report", async () => {
-    process.env.MORSE_API_KEY = "test-key"; // pragma: allowlist secret
-    process.env.MORSE_ENDPOINT = "https://api.example.com";
+    process.env.AMUND_API_KEY = "test-key"; // pragma: allowlist secret
+    process.env.AMUND_ENDPOINT = "https://api.example.com";
     const fetchSpy = vi.spyOn(globalThis, "fetch");
 
     await diagnostics.flushOnce();
@@ -72,14 +72,14 @@ describe("SDKDIAG-01: emission", () => {
   });
 
   it("lets the customer kill switch beat a server-pushed debug level", () => {
-    process.env.MORSE_SDK_DISABLE_TELEMETRY = "1";
+    process.env.AMUND_SDK_DISABLE_TELEMETRY = "1";
     diagnostics.setLevel("debug");
 
     expect(diagnostics.transmissionAllowed()).toBe(false);
   });
 });
 
-// --- SDKDIAG-02 — Morse-scoped payload --------------------------------------
+// --- SDKDIAG-02 — Amund-scoped payload --------------------------------------
 
 describe("SDKDIAG-02: payload scoping", () => {
   it("keeps SDK frames and elides host frames into a count", () => {
@@ -118,19 +118,17 @@ describe("SDKDIAG-02: payload scoping", () => {
     expect(diagnostics.buildScopedStack(err)).toEqual([{ elided: 1 }]);
   });
 
-  it("recognises frames from the PUBLISHED package name, not just the in-repo one", () => {
-    // The in-repo package.json name is `@morsehq/sdk`, but release-typescript.yml
-    // rewrites it to `@morsehq-dev/sdk` before publish — so every customer stack
-    // looks like this and NEVER contains the in-repo name.
-    //
-    // Through 0.5.0-rc.4 only the in-repo name was listed, so published builds
-    // elided all of their own frames and diagnostics could not locate a failure.
-    // These are real frames captured from a published-rc4 install on 2026-08-07.
+  it("recognises frames from the published package", () => {
+    // Every customer stack looks like this: the SDK lives under
+    // node_modules/@amundai/sdk. Through 0.5.0-rc.4 the published name was not
+    // listed, so published builds elided all of their own frames and
+    // diagnostics could not locate a failure. Frame shapes captured from a
+    // published-rc4 install on 2026-08-07 (package path updated for 0.10.0).
     const err = new Error("boom");
     err.stack = [
       "Error: boom",
-      "    at redactValue (/app/node_modules/@morsehq-dev/sdk/dist/chunk-ELBY4SJ7.js:249:35)",
-      "    at endTrace (/app/node_modules/@morsehq-dev/sdk/dist/chunk-ELBY4SJ7.js:1382:16)",
+      "    at redactValue (/app/node_modules/@amundai/sdk/dist/chunk-ELBY4SJ7.js:249:35)",
+      "    at endTrace (/app/node_modules/@amundai/sdk/dist/chunk-ELBY4SJ7.js:1382:16)",
       "    at handler (/srv/app/routes/checkout.js:12:3)",
     ].join("\n");
 
@@ -159,11 +157,11 @@ describe("SDKDIAG-02: payload scoping", () => {
   });
 
   it("still elides a host path that merely contains our name", () => {
-    // Guards the fail-closed property against a broader `morsehq` substring
-    // match: a customer whose code lives under a morsehq-named directory must
+    // Guards the fail-closed property against a broader `amund` substring
+    // match: a customer whose code lives under an amund-named directory must
     // not have their frames transmitted in full.
     const err = new Error("boom");
-    err.stack = ["Error: boom", "    at pay (/home/morsehq/app/src/billing.js:9:1)"].join("\n");
+    err.stack = ["Error: boom", "    at pay (/home/amund/app/src/billing.js:9:1)"].join("\n");
 
     expect(diagnostics.buildScopedStack(err)).toEqual([{ elided: 1 }]);
   });
@@ -174,7 +172,7 @@ describe("SDKDIAG-02: payload scoping", () => {
       "Error: boom",
       ...Array.from(
         { length: 500 },
-        (_, i) => `    at f${i} (/app/node_modules/@morsehq/sdk/dist/x.js:${i}:1)`,
+        (_, i) => `    at f${i} (/app/node_modules/@amundai/sdk/dist/x.js:${i}:1)`,
       ),
     ].join("\n");
 
@@ -237,8 +235,8 @@ describe("SDKDIAG-06: self-containment", () => {
   });
 
   it("does not retry a failed send", async () => {
-    process.env.MORSE_API_KEY = "test-key"; // pragma: allowlist secret
-    process.env.MORSE_ENDPOINT = "https://api.example.com";
+    process.env.AMUND_API_KEY = "test-key"; // pragma: allowlist secret
+    process.env.AMUND_ENDPOINT = "https://api.example.com";
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network down"));
 
     diagnostics.report(sdkishError(), { fingerprint: "test.no_retry" });
@@ -248,8 +246,8 @@ describe("SDKDIAG-06: self-containment", () => {
   });
 
   it("opens the breaker after repeated failures and stops sending", async () => {
-    process.env.MORSE_API_KEY = "test-key"; // pragma: allowlist secret
-    process.env.MORSE_ENDPOINT = "https://api.example.com";
+    process.env.AMUND_API_KEY = "test-key"; // pragma: allowlist secret
+    process.env.AMUND_ENDPOINT = "https://api.example.com";
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network down"));
 
     for (let i = 0; i < 5; i += 1) {
@@ -307,7 +305,7 @@ describe("SDKDIAG-09: delivery counters", () => {
 
 describe("SDKDIAG-10: local visibility", () => {
   it("still logs locally when the customer opted out of transmission", () => {
-    process.env.MORSE_SDK_DISABLE_TELEMETRY = "1";
+    process.env.AMUND_SDK_DISABLE_TELEMETRY = "1";
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     diagnostics.report(sdkishError(), { fingerprint: "test.optout" });
@@ -354,11 +352,11 @@ describe("SDKDIAG-07: absorb path", () => {
       () => {
         throw new Error("nope");
       },
-      { fingerprint: "morse.test.absorb" },
+      { fingerprint: "amund.test.absorb" },
     );
 
     expect(wrapped()).toBeUndefined();
-    expect(String(warn.mock.calls[0]?.[0])).toContain("morse.test.absorb");
+    expect(String(warn.mock.calls[0]?.[0])).toContain("amund.test.absorb");
   });
 });
 
@@ -368,7 +366,7 @@ describe("SDKDIAG-07: absorb path", () => {
  *
  * The pattern is disableable, because an org may legitimately want raw
  * `password=` values in *their own* spans. This channel is different: the
- * published disclosure (SDKDIAG-02) promises Morse receives no customer data,
+ * published disclosure (SDKDIAG-02) promises Amund receives no customer data,
  * and that promise must not be defeatable by a telemetry preference.
  *
  * NB: these assert on the WIRE payload, not the local log. SDKDIAG-10

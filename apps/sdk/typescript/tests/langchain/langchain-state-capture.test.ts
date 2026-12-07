@@ -13,7 +13,7 @@
 
 import { afterAll, beforeAll, describe, expect, it, beforeEach } from "vitest";
 
-import { MorseCallbackHandler, coerceStateValue } from "../../src/langchain/callback-handler";
+import { AmundCallbackHandler, coerceStateValue } from "../../src/langchain/callback-handler";
 import { _resetForTesting, getLastTrace, runSync } from "../../src/_internal/tracing";
 
 const MAX_STATE_PAYLOAD_BYTES = 64 * 1024;
@@ -44,7 +44,7 @@ beforeEach(() => {
 
 /** Drive handleChainStart/End with the given inputs/outputs and return the span. */
 function captureChainSpan(
-  handler: MorseCallbackHandler,
+  handler: AmundCallbackHandler,
   inputs: unknown,
   outputs: unknown,
 ): WireSpan {
@@ -68,7 +68,7 @@ function captureChainSpan(
 
 describe("coerceStateValue — plain object passthrough", () => {
   it("captures plain-object input/output unchanged", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test" });
+    const handler = new AmundCallbackHandler({ agentName: "test" });
     const span = captureChainSpan(
       handler,
       { messages: [{ role: "user", content: "hi" }], step: 1 },
@@ -97,7 +97,7 @@ describe("coerceStateValue — toJSON() duck typing", () => {
         return { question: this.question, turn_count: this.turnCount };
       }
     }
-    const handler = new MorseCallbackHandler({ agentName: "test" });
+    const handler = new AmundCallbackHandler({ agentName: "test" });
     const span = captureChainSpan(
       handler,
       new StateWithToJSON("what?", 3),
@@ -131,7 +131,7 @@ describe("coerceStateValue — non-object values wrapped, never dropped", () => 
     [42, "42"],
     [["list", "of", "things"], JSON.stringify(["list", "of", "things"])],
   ])("wraps %j as {value: ...}, never undefined", (value, expected) => {
-    const handler = new MorseCallbackHandler({ agentName: "test" });
+    const handler = new AmundCallbackHandler({ agentName: "test" });
     const span = captureChainSpan(handler, value, value);
     expect(span.input_data).not.toBeUndefined();
     expect(span.output_data).not.toBeUndefined();
@@ -146,7 +146,7 @@ describe("coerceStateValue — non-object values wrapped, never dropped", () => 
 
 describe("coerceStateValue — genuine null/undefined stays absent", () => {
   it("does not set input_data/output_data when input is null", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test" });
+    const handler = new AmundCallbackHandler({ agentName: "test" });
     const runId = newRunId();
     runSync({ agentName: "test-agent" }, () => {
       handler.handleChainStart(
@@ -174,7 +174,7 @@ describe("coerceStateValue — genuine null/undefined stays absent", () => {
 
 describe("coerceStateValue — oversized payload truncation", () => {
   it("truncates a payload exceeding MAX_STATE_PAYLOAD_BYTES with a marker, not None", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test" });
+    const handler = new AmundCallbackHandler({ agentName: "test" });
     const bigStr = "x".repeat(MAX_STATE_PAYLOAD_BYTES + 10_000);
     const big = { messages: [{ role: "user", content: bigStr }] };
     const span = captureChainSpan(handler, big, big);
@@ -205,7 +205,7 @@ describe("coerceStateValue — nested object inside a dict round-trips", () => {
         return { x: this.x };
       }
     }
-    const handler = new MorseCallbackHandler({ agentName: "test" });
+    const handler = new AmundCallbackHandler({ agentName: "test" });
     const span = captureChainSpan(
       handler,
       { sub: new Sub(1), msg: "hi" },
@@ -254,8 +254,8 @@ describe("coerceStateValue — direct unit tests", () => {
 // AID-09: this suite pins the pre-0.7 (0.6.0) naming (chains as `agent` spans). The default
 // shape is covered in tests/agent-identity-*.test.ts.
 beforeAll(() => {
-  process.env.MORSE_AGENT_IDENTITY = "legacy";
+  process.env.AMUND_AGENT_IDENTITY = "legacy";
 });
 afterAll(() => {
-  delete process.env.MORSE_AGENT_IDENTITY;
+  delete process.env.AMUND_AGENT_IDENTITY;
 });

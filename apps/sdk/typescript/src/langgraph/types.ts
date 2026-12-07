@@ -3,7 +3,7 @@
  * callback handlers.
  *
  * No hard import — both are optional peer deps. We mirror the
- * `BaseCallbackHandler` method surface our `MorseCallbackHandler`
+ * `BaseCallbackHandler` method surface our `AmundCallbackHandler`
  * needs to extend (or duck-type when the base class isn't installed).
  */
 

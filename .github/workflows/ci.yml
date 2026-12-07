@@ -51,21 +51,14 @@ jobs:
         run: pnpm --filter @amundai/sdk exec vitest run --maxWorkers=1
       - name: Build
         run: pnpm --filter @amundai/sdk build
-      - name: Build + test the @morsehq-dev/sdk compatibility shim
-        run: |
-          pnpm --filter @morsehq-dev/sdk build
-          pnpm --filter @morsehq-dev/sdk test
       - name: Check browser bundle
         run: node scripts/check-sdk-browser-bundle.mjs
       - name: Inspect package contents without publishing
         working-directory: apps/sdk/typescript
-        run: |
-          npm pack --dry-run
-          (cd compat/morsehq-dev-sdk && npm pack --dry-run)
-      - name: Pack both packages and import them from a scratch project
+        run: npm pack --dry-run
+      - name: Pack the package and import it from a scratch project
         working-directory: apps/sdk/typescript
         run: |
           node scripts/pack-published.mjs --no-build --out "$RUNNER_TEMP/packed"
           node scripts/smoke-packed.mjs \
-            "$RUNNER_TEMP/packed/amundai-sdk-$(node -p "require('./package.json').version").tgz" \
-            "$RUNNER_TEMP/packed/morsehq-dev-sdk-$(node -p "require('./package.json').version").tgz"
+            "$RUNNER_TEMP/packed/amundai-sdk-$(node -p "require('./package.json').version").tgz"

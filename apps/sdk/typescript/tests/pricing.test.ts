@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from "vitest";
 import { calculateCost, getModelPricing } from "../src/_internal/pricing";
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { wrapAnthropic, type AnthropicClientLike } from "../src/anthropic/index";
 import type { BatchTransport } from "../src/_internal/transport";
 
@@ -165,7 +165,7 @@ describe("provider normalization", () => {
 
 function installMockTransport(): { events: unknown[] } {
   const state: { events: unknown[] } = { events: [] };
-  morse._setTransportFactoryForTesting(
+  amund._setTransportFactoryForTesting(
     () =>
       ({
         track(event: unknown): boolean {
@@ -186,7 +186,7 @@ function installMockTransport(): { events: unknown[] } {
 describe("anthropic adapter — cost_usd auto-computed from pricing table", () => {
   it("sets cost_usd on the llm span when the model is in the pricing table", async () => {
     installMockTransport();
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
 
     const create = async () => ({
       id: "msg_test",
@@ -207,18 +207,18 @@ describe("anthropic adapter — cost_usd auto-computed from pricing table", () =
     // MHQ-482: run()/span() go through the real OTel pipeline now, not
     // `transport.track()` — read the closed trace back the same way
     // tests/anthropic-context-segments.test.ts does post-otel-provider.
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     const llm = last?.spans.find((s) => s.type === "llm");
     expect(llm).toBeDefined();
     const expected = (1000 / 1_000_000) * 3.0 + (500 / 1_000_000) * 15.0;
     expect(llm!.cost_usd as number).toBeCloseTo(expected, 10);
 
-    morse._resetForTesting();
+    amund._resetForTesting();
   });
 
   it("leaves cost_usd unset when the model is unknown to the pricing table", async () => {
     installMockTransport();
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
 
     const create = async () => ({
       id: "msg_test",
@@ -236,12 +236,12 @@ describe("anthropic adapter — cost_usd auto-computed from pricing table", () =
     });
     await new Promise((r) => setTimeout(r, 10));
 
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     const llm = last?.spans.find((s) => s.type === "llm");
     expect(llm).toBeDefined();
     expect(llm!.cost_usd).toBeUndefined();
 
-    morse._resetForTesting();
+    amund._resetForTesting();
   });
 });
 

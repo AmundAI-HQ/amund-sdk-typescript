@@ -62,7 +62,7 @@ import { ExportResultCode, type ExportResult } from "@opentelemetry/core";
 
 import { setActiveFramework } from "../src/_internal/active-framework";
 import { wrapAnthropic, type AnthropicClientLike } from "../src/anthropic/index";
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import {
   getMaxBatchSize,
   getMaxFieldBytes,
@@ -73,7 +73,7 @@ import { getEngine as getOtelEngine } from "../src/_internal/otel-provider";
 import { SpanType } from "../src/_internal/spans";
 import type { BatchTransport } from "../src/_internal/transport";
 
-const DEV_ENDPOINT_DEFAULT = "https://dev-api.morsehq.dev/api/v1/traces/batch";
+const DEV_ENDPOINT_DEFAULT = "https://dev-api.amundai.com/api/v1/traces/batch";
 
 /** Mirrors `index.ts::deriveOtlpEndpoint` — not exported, so duplicated here. */
 function deriveOtlpEndpoint(tracesEndpoint: string): string {
@@ -152,7 +152,7 @@ async function assertSpanTypesAccepted(
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        "User-Agent": "morse-ts-sdk-smoke/1.0",
+        "User-Agent": "amund-ts-sdk-smoke/1.0",
       },
       body: JSON.stringify(payload),
     });
@@ -239,7 +239,7 @@ async function assertAnthropicLlmSpanAccepted(
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        "User-Agent": "morse-ts-sdk-smoke/1.0",
+        "User-Agent": "amund-ts-sdk-smoke/1.0",
       },
       body: JSON.stringify(payload),
     });
@@ -276,13 +276,11 @@ async function assertAnthropicLlmSpanAccepted(
   );
 }
 
-/** `name` is unprefixed (`"API_KEY"`): reads `AMUND_<name>`, then the pre-rebrand `MORSE_<name>`. */
+/** `name` is unprefixed (`"API_KEY"`): reads `AMUND_<name>`. */
 function requireEnv(name: string, hint?: string): string {
-  const v = process.env[`AMUND_${name}`]?.trim() || process.env[`MORSE_${name}`];
+  const v = process.env[`AMUND_${name}`]?.trim();
   if (!v || v.length === 0) {
-    console.error(
-      `\n[smoke] missing env var: AMUND_${name} (or MORSE_${name})${hint ? `\n  ${hint}` : ""}\n`,
-    );
+    console.error(`\n[smoke] missing env var: AMUND_${name}${hint ? `\n  ${hint}` : ""}\n`);
     process.exit(2);
   }
   return v;
@@ -293,8 +291,7 @@ async function main(): Promise<void> {
     "API_KEY",
     "Use a throwaway dev environment key (CI: CI_SDK_SMOKE_API_KEY).",
   );
-  const endpoint =
-    process.env.AMUND_ENDPOINT?.trim() || process.env.AMUND_ENDPOINT || DEV_ENDPOINT_DEFAULT;
+  const endpoint = process.env.AMUND_ENDPOINT?.trim() || DEV_ENDPOINT_DEFAULT;
   console.log(`[smoke] endpoint=${endpoint}`);
 
   // Wire up the SDK as a real customer would, but inject a capture-only
@@ -307,7 +304,7 @@ async function main(): Promise<void> {
   // it here after `init()` silently captured nothing for scenario 3 below;
   // caught live against dev-api on 2026-07-28, see memory/decisions.md.)
   const captured: CapturedPayload[] = [];
-  morse._setTransportFactoryForTesting(
+  amund._setTransportFactoryForTesting(
     () =>
       ({
         track(event: unknown): boolean {
@@ -322,7 +319,7 @@ async function main(): Promise<void> {
         },
       }) as unknown as BatchTransport,
   );
-  morse.init({ apiKey, endpoint });
+  amund.init({ apiKey, endpoint });
 
   // `run()`/`spanAsync()`/`runTraced()` no longer go through
   // `setTransport()` at all (MHQ-482) — they route through the real OTel
@@ -364,7 +361,7 @@ async function main(): Promise<void> {
 
   // 1. Plain `run` + `record_outcome`. Goes over OTLP now — validated via
   //    `otlpResults` below, not `captured`.
-  const r1 = morse.run("smoke-plain-run", (handle) => {
+  const r1 = amund.run("smoke-plain-run", (handle) => {
     handle.setOutcome(true, "smoke-ok");
     return "done";
   });
@@ -377,7 +374,7 @@ async function main(): Promise<void> {
   //     export must succeed, validated via `otlpResults`), and the declared fields
   //     must be on the built trace: falsifiable offline, goes red if buildTraceDict
   //     or the OTLP mapper stops carrying them.
-  morse.run(
+  amund.run(
     {
       agentName: "smoke-harness",
       harnessHash: "a".repeat(64),
@@ -388,7 +385,7 @@ async function main(): Promise<void> {
     () => "done",
   );
   const harnessTrace = (
-    morse._getLastTraceForTesting() as { trace?: Record<string, unknown> } | null
+    amund._getLastTraceForTesting() as { trace?: Record<string, unknown> } | null
   )?.trace;
   if (
     harnessTrace?.harness_hash !== "a".repeat(64) ||
@@ -410,8 +407,8 @@ async function main(): Promise<void> {
   //    backend — the retriever case in particular was added specifically to
   //    give a new SpanType wire coverage, and had none. Surfaced by the
   //    MHQ-806 diagnostic the moment it existed.
-  await morse.runTraced({ agentName: "smoke-nested" }, async (handle) => {
-    await morse.spanAsync({ name: "smoke-llm-call", type: "llm" }, async (span) => {
+  await amund.runTraced({ agentName: "smoke-nested" }, async (handle) => {
+    await amund.spanAsync({ name: "smoke-llm-call", type: "llm" }, async (span) => {
       if (span) {
         span.span.model = "smoke-fake-model";
         span.span.input_tokens = 10;
@@ -420,7 +417,7 @@ async function main(): Promise<void> {
       }
       return null;
     });
-    await morse.spanAsync({ name: "smoke-tool-call", type: "tool" }, async () => null);
+    await amund.spanAsync({ name: "smoke-tool-call", type: "tool" }, async () => null);
     // Span-type coverage does NOT live here — see scenario 2e. Adding a
     // `type: "<new-type>"` line to this block proves nothing: everything in
     // here goes over OTLP, and the OTLP endpoint answers 200 for a type the
@@ -456,9 +453,9 @@ async function main(): Promise<void> {
   const spanTypeCaptureStart = captured.length;
   process.env.AMUND_LEGACY_TRANSPORT = "1";
   try {
-    await morse.runTraced({ agentName: "smoke-span-types" }, async (handle) => {
+    await amund.runTraced({ agentName: "smoke-span-types" }, async (handle) => {
       for (const spanType of Object.values(SpanType)) {
-        await morse.spanAsync(
+        await amund.spanAsync(
           { name: `smoke-span-type-${spanType}`, type: spanType },
           async () => null,
         );
@@ -530,22 +527,22 @@ async function main(): Promise<void> {
   //     show: the endpoint returns 200 whether or not the SDK sent the fields, so the
   //     built trace dict is read back and every field must be on it. Storage fidelity
   //     is asserted server-side (apps/api/tests/traces/test_attribution_*.py).
-  await morse.runTraced(
+  await amund.runTraced(
     {
       agentName: "smoke-attribution",
       recordKeys: { smoke_run: "attr-1" },
       agentVersion: "smoke-1",
     },
     async () => {
-      morse.linkRecord("smoke_ticket", 4812);
-      await morse.spanAsync({ name: "smoke-prompted", type: "llm" }, async () => {
-        morse.setPrompt("smoke-prompt", 3);
+      amund.linkRecord("smoke_ticket", 4812);
+      await amund.spanAsync({ name: "smoke-prompted", type: "llm" }, async () => {
+        amund.setPrompt("smoke-prompt", 3);
         return null;
       });
       return null;
     },
   );
-  const attribution = morse._getLastTraceForTesting() as unknown as {
+  const attribution = amund._getLastTraceForTesting() as unknown as {
     trace: {
       record_keys?: Record<string, string>;
       agent_version?: string;
@@ -595,9 +592,9 @@ async function main(): Promise<void> {
     "",
   ];
 
-  await morse.runTraced({ name: "smoke-payload-shapes" }, async (handle) => {
+  await amund.runTraced({ name: "smoke-payload-shapes" }, async (handle) => {
     for (let i = 0; i < PAYLOAD_SHAPES.length; i++) {
-      await morse.spanAsync({ name: `smoke-payload-${i}`, type: "custom" }, async (span) => {
+      await amund.spanAsync({ name: `smoke-payload-${i}`, type: "custom" }, async (span) => {
         if (span) {
           span.span.input_data = PAYLOAD_SHAPES[i];
           span.span.output_data = PAYLOAD_SHAPES[i];
@@ -609,15 +606,15 @@ async function main(): Promise<void> {
     return null;
   });
 
-  // 2c. Framework discovery (MHQ-859). `morse_ai.framework` on the trace
+  // 2c. Framework discovery (MHQ-859). `amund.framework` on the trace
   //     resource is a NEW wire-level field — per this package's wire-format
   //     contract rule it needs smoke coverage, since the api's schema is the
   //     actual source of truth and a mocked-transport unit test cannot tell
   //     an accepted field from a silently-rejected one. Set directly here
   //     rather than through an adapter so the scenario needs no provider key.
-  await morse.runTraced({ agentName: "smoke-framework" }, async (handle) => {
+  await amund.runTraced({ agentName: "smoke-framework" }, async (handle) => {
     setActiveFramework("langgraph");
-    await morse.spanAsync({ name: "smoke-framework-llm", type: "llm" }, async (span) => {
+    await amund.spanAsync({ name: "smoke-framework-llm", type: "llm" }, async (span) => {
       if (span) {
         span.span.model = "smoke-fake-model";
         span.span.input_data = { messages: [{ role: "user", content: "hi" }] };
@@ -638,10 +635,10 @@ async function main(): Promise<void> {
   //     any new wire field gets. Two turns, one thread — the shape the
   //     dashboard groups on.
   for (const turn of [1, 2]) {
-    await morse.runTraced(
+    await amund.runTraced(
       { agentName: "smoke-multi-turn", threadId: "smoke-thread-1", userId: "smoke-user-1" },
       async (handle) => {
-        await morse.spanAsync({ name: `smoke-turn-${turn}`, type: "llm" }, async (span) => {
+        await amund.spanAsync({ name: `smoke-turn-${turn}`, type: "llm" }, async (span) => {
           if (span) span.span.model = "smoke-fake-model";
           return null;
         });
@@ -653,7 +650,7 @@ async function main(): Promise<void> {
 
   // 3. Top-level `track` envelope — tests the non-trace event path, still
   //    on the legacy JSON `setTransport()` path.
-  morse.track({
+  amund.track({
     agentId: "smoke-track-direct",
     runData: { success: true, outcome: "tracked" },
   });
@@ -661,7 +658,7 @@ async function main(): Promise<void> {
   // 3b. `record()` — migrated off the legacy `runs` path to the same
   // `traces`-shaped OTLP emission `run()`/`span()` use (MHQ-746). Also
   // validated via `otlpResults` below, not `captured`.
-  morse.record({
+  amund.record({
     agent: "smoke-record-agent",
     success: true,
     outcome: "smoke-recorded",
@@ -674,7 +671,7 @@ async function main(): Promise<void> {
 
   // 4. Flush so any timer-based emission goes through both the OTLP engine
   //    and the legacy capture shim.
-  await morse.flush();
+  await amund.flush();
 
   console.warn = realConsoleWarn;
   if (droppedSpanWarnings.length > 0) {
@@ -754,7 +751,7 @@ async function main(): Promise<void> {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        "User-Agent": "morse-ts-sdk-smoke/1.0",
+        "User-Agent": "amund-ts-sdk-smoke/1.0",
       },
       body: JSON.stringify(payload),
     });

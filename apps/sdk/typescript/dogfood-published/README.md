@@ -1,8 +1,6 @@
 # Published-SDK E2E (`dogfood-published/`)
 
 Verifies the **published** `@amundai/sdk` from npm — not the workspace build.
-(Through 0.8.0 the package was `@morsehq-dev/sdk`; that name is now a re-export
-shim, smoke-tested from the packed tarballs by `../scripts/smoke-packed.mjs`.)
 
 `../dogfood/` imports `../src/**` (including `_internal/`), so it proves the source
 tree works. It cannot catch anything that goes wrong between source and registry:
@@ -27,12 +25,12 @@ that silently resolves to something else.
 
 ```bash
 export AMUND_API_KEY=...           # a dogfood org key, see bizops/dogfood/ACCOUNTS.md
-export AMUND_ENDPOINT=https://dev-api.morsehq.dev/api/v1/traces/batch
+export AMUND_ENDPOINT=https://dev-api.amundai.com/api/v1/traces/batch
 export ANTHROPIC_API_KEY=... OPENAI_API_KEY=...
 npm run all                        # or: npm run anthropic | openai | langgraph
 ```
 
-`AMUND_ENDPOINT` (or the older `MORSE_ENDPOINT`) is required for dev. Do not copy `../dogfood/_common.ts`'s
+`AMUND_ENDPOINT` is required for dev. Do not copy `../dogfood/_common.ts`'s
 `DEV_ENDPOINT_DEFAULT` habit — that constant points at **prod** despite its name
 (see `bizops/dogfood/ACCOUNTS.md`). The default here is the dev URL.
 

@@ -11,7 +11,7 @@
  * (`apps/sdk/python/src/amund/__init__.py:360-411`):
  *
  *   - Default severity: "info" (case-normalised to upper on the wire).
- *   - Default service_name: "morse-sdk-ts" (overridable).
+ *   - Default service_name: "amund-sdk-ts" (overridable).
  *   - Auto-reads the active trace_id + span_id from the SDK's existing
  *     `node:async_hooks.AsyncLocalStorage` context (re-uses
  *     `getActiveTraceState()` — the same primitive `run()`/`span()` use).
@@ -52,11 +52,11 @@ export interface LogOptions {
   traceId?: string;
   /** Override the auto-detected span_id. Same caveat as `traceId`. */
   spanId?: string;
-  /** Logical service tag. Default: `"morse-sdk-ts"`. */
+  /** Logical service tag. Default: `"amund-sdk-ts"`. */
   serviceName?: string;
 }
 
-const DEFAULT_SERVICE_NAME = "morse-sdk-ts";
+const DEFAULT_SERVICE_NAME = "amund-sdk-ts";
 
 /**
  * Lazy-init hook injected by `index.ts`. Allows `log()` to participate
@@ -163,5 +163,5 @@ function logImpl(message: string, options: LogOptions = {}): void {
  * ```
  */
 export const log = absorbErrorsSync(logImpl, {
-  fingerprint: "morse.log",
+  fingerprint: "amund.log",
 });

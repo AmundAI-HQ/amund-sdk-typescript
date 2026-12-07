@@ -110,7 +110,7 @@ function runChild(mode: "on" | "off", outFile: string): void {
 }
 
 function spawnChild(mode: "on" | "off"): { noTraceMean: number; inTrace: number[] } {
-  const dir = mkdtempSync(join(tmpdir(), "morse-bench-"));
+  const dir = mkdtempSync(join(tmpdir(), "amund-bench-"));
   const outFile = join(dir, "result.json");
   try {
     const res = spawnSync(

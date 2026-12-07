@@ -92,7 +92,7 @@ afterEach(() => {
 });
 
 /* -------------------------------------------------------------------------- */
-/*  Byte-cap truncation (MORSE_MAX_FIELD_BYTES)                                */
+/*  Byte-cap truncation (AMUND_MAX_FIELD_BYTES)                                */
 /* -------------------------------------------------------------------------- */
 
 describe("byte cap", () => {
@@ -263,7 +263,7 @@ describe("trace/span id handling", () => {
     const engine = configureEngine();
     const traceId = freshTraceId();
     const entry = freshEntry(traceId);
-    const morseSpanId = (entry.spans![0] as Record<string, unknown>).span_id as string;
+    const amundSpanId = (entry.spans![0] as Record<string, unknown>).span_id as string;
     emitTraceEntry(entry);
     await engine.flush();
 
@@ -271,7 +271,7 @@ describe("trace/span id handling", () => {
     expect(matching.length).toBe(1);
     const otelSpanId = matching[0]!.spanContext().spanId;
     expect(otelSpanId).toMatch(/^[0-9a-f]{16}$/);
-    expect(otelSpanId).toBe(morseSpanId.slice(0, 16));
+    expect(otelSpanId).toBe(amundSpanId.slice(0, 16));
   });
 
   it("an entry built without going through run()/span() (adapter-style) still converts", async () => {
@@ -407,7 +407,7 @@ describe("sdk version on the wire", () => {
     await engine.flush();
 
     const scope = spansFor(engine, traceId)[0]!.instrumentationScope;
-    expect(scope.name).toBe("morse-typescript");
+    expect(scope.name).toBe("amund-typescript");
     expect(scope.version).toBe(SDK_VERSION);
   });
 });

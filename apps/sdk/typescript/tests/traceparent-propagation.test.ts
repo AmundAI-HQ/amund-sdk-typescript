@@ -13,9 +13,9 @@ import { buildRedactionConfig } from "../src/_internal/redaction";
 import { getEngine } from "../src/_internal/otel-provider";
 import { otelSpanIdFor } from "../src/_internal/span-ids";
 import { type AnthropicClientLike, wrapAnthropic } from "../src/anthropic/index";
-import * as morse from "../src/index";
-import { MorseCallbackHandler } from "../src/langchain/callback-handler";
-import { MorseCallbackHandler as LangGraphHandler } from "../src/langgraph/index";
+import * as amund from "../src/index";
+import { AmundCallbackHandler } from "../src/langchain/callback-handler";
+import { AmundCallbackHandler as LangGraphHandler } from "../src/langgraph/index";
 import { type OpenAiClientLike, wrapOpenAI } from "../src/openai/index";
 import { prepareLlmCall } from "../src/propagation";
 
@@ -110,7 +110,7 @@ const PARAMS = {
 type WireSpan = Record<string, unknown>;
 
 function lastSpans(): WireSpan[] {
-  const last = morse._getLastTraceForTesting() as { spans: WireSpan[] } | null;
+  const last = amund._getLastTraceForTesting() as { spans: WireSpan[] } | null;
   expect(last).not.toBeNull();
   return last!.spans;
 }
@@ -144,15 +144,15 @@ function parse(header: string | undefined): { traceId: string; spanId: string; f
 }
 
 beforeEach(() => {
-  delete process.env.MORSE_PROPAGATE_TRACE_CONTEXT;
-  morse._resetForTesting();
-  morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+  delete process.env.AMUND_PROPAGATE_TRACE_CONTEXT;
+  amund._resetForTesting();
+  amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
   recordExports();
 });
 
 afterEach(() => {
-  delete process.env.MORSE_PROPAGATE_TRACE_CONTEXT;
-  morse._resetForTesting();
+  delete process.env.AMUND_PROPAGATE_TRACE_CONTEXT;
+  amund._resetForTesting();
 });
 
 describe("otelSpanIdFor", () => {
@@ -172,10 +172,10 @@ describe("Anthropic", () => {
   it("direct create: the header span id equals the llm span's exported OTLP span id", async () => {
     const seen: Captured = [];
     const client = wrapA(anthropic(seen));
-    await morse.run("agent-a", async () => {
+    await amund.run("agent-a", async () => {
       await client.messages.create(PARAMS);
     });
-    await morse.flush();
+    await amund.flush();
 
     const llm = lastSpans().find((s) => s.type === "llm")!;
     const tp = parse(seen[0]!.traceparent);
@@ -189,11 +189,11 @@ describe("Anthropic", () => {
   it("stream: the header names the stream's llm span; response id from message_start", async () => {
     const seen: Captured = [];
     const client = wrapA(anthropic(seen));
-    await morse.run("agent-a", async () => {
+    await amund.run("agent-a", async () => {
       const stream = await client.messages.create({ ...PARAMS, stream: true });
       for await (const e of stream) void e;
     });
-    await morse.flush();
+    await amund.flush();
 
     const llm = lastSpans().find((s) => s.type === "llm")!;
     const tp = parse(seen[0]!.traceparent);
@@ -206,7 +206,7 @@ describe("Anthropic", () => {
   it("messages.stream() helper carries the header too", async () => {
     const seen: Captured = [];
     const client = wrapA(anthropic(seen));
-    await morse.run("agent-a", async () => {
+    await amund.run("agent-a", async () => {
       const stream = client.messages.stream(PARAMS);
       await stream.finalMessage();
     });
@@ -219,7 +219,7 @@ describe("Anthropic", () => {
     const client = wrapA(anthropic(seen));
     const mine = `00-${"a".repeat(32)}-${"b".repeat(16)}-01`;
     const options = { headers: { TraceParent: mine, "x-other": "1" } };
-    await morse.run("agent-a", async () => {
+    await amund.run("agent-a", async () => {
       await client.messages.create(PARAMS, options);
     });
     expect(seen[0]!.traceparent).toBe(mine);
@@ -230,7 +230,7 @@ describe("Anthropic", () => {
   it("caller headers are merged, not replaced", async () => {
     const seen: Captured = [];
     const client = wrapA(anthropic(seen));
-    await morse.run("agent-a", async () => {
+    await amund.run("agent-a", async () => {
       await client.messages.create(PARAMS, { headers: { "x-keep": "yes" } });
     });
     expect(seen[0]!["x-keep"]).toBe("yes");
@@ -246,7 +246,7 @@ describe("Anthropic", () => {
 
   it("opt-out by env var, by init option and by wrap option sends nothing", async () => {
     const run = async (client: Anthropic): Promise<void> => {
-      await morse.run("agent-a", async () => {
+      await amund.run("agent-a", async () => {
         await client.messages.create(PARAMS);
       });
     };
@@ -256,14 +256,14 @@ describe("Anthropic", () => {
     expect(byWrap[0]!.traceparent).toBeUndefined();
 
     for (const value of ["false", "0"]) {
-      process.env.MORSE_PROPAGATE_TRACE_CONTEXT = value;
+      process.env.AMUND_PROPAGATE_TRACE_CONTEXT = value;
       const byEnv: Captured = [];
       await run(wrapA(anthropic(byEnv)));
       expect(byEnv[0]!.traceparent).toBeUndefined();
     }
-    delete process.env.MORSE_PROPAGATE_TRACE_CONTEXT;
+    delete process.env.AMUND_PROPAGATE_TRACE_CONTEXT;
 
-    morse.init({ apiKey: "av_x", propagateTraceContext: false }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x", propagateTraceContext: false }); // pragma: allowlist secret
     const byInit: Captured = [];
     await run(wrapA(anthropic(byInit)));
     expect(byInit[0]!.traceparent).toBeUndefined();
@@ -273,7 +273,7 @@ describe("Anthropic", () => {
     getEngine().sampleRate = 0;
     const seen: Captured = [];
     const client = wrapA(anthropic(seen));
-    await morse.run("agent-a", async () => {
+    await amund.run("agent-a", async () => {
       await client.messages.create(PARAMS);
     });
     expect(parse(seen[0]!.traceparent).flags).toBe("00");
@@ -284,13 +284,13 @@ describe("OpenAI", () => {
   it("chat completions: the header span id equals the llm span's exported OTLP span id", async () => {
     const seen: Captured = [];
     const client = wrapOpenAI(openai(seen) as unknown as OpenAiClientLike) as unknown as OpenAI;
-    await morse.run("agent-o", async () => {
+    await amund.run("agent-o", async () => {
       await client.chat.completions.create({
         model: CHAT.model,
         messages: [{ role: "user", content: "hi" }],
       });
     });
-    await morse.flush();
+    await amund.flush();
 
     const llm = lastSpans().find((s) => s.type === "llm")!;
     const tp = parse(seen[0]!.traceparent);
@@ -309,7 +309,7 @@ describe("OpenAI", () => {
     const quiet = wrapOpenAI(openai(off) as unknown as OpenAiClientLike, {
       propagateTraceContext: false,
     }) as unknown as OpenAI;
-    await morse.run("agent-o", async () => {
+    await amund.run("agent-o", async () => {
       await quiet.chat.completions.create(params);
     });
     expect(off[0]!.traceparent).toBeUndefined();
@@ -318,7 +318,7 @@ describe("OpenAI", () => {
 
 describe("prepareLlmCall", () => {
   it("handles Headers and tuple arrays without mutating them", async () => {
-    await morse.run("agent-p", async () => {
+    await amund.run("agent-p", async () => {
       const h = new Headers({ "x-a": "1" });
       const out = prepareLlmCall({ headers: h }, "ab".repeat(16)) as { headers: Headers };
       expect(out.headers.get("traceparent")).toMatch(TRACEPARENT);
@@ -361,8 +361,8 @@ describe("LangChain and LangGraph", () => {
   });
 
   it("records response_metadata.id as metadata.response_id, never message.id", async () => {
-    const handler = new MorseCallbackHandler();
-    await morse.run("agent-lc", async () => {
+    const handler = new AmundCallbackHandler();
+    await amund.run("agent-lc", async () => {
       handler.handleChatModelStart({ id: ["x", "ChatAnthropic"] }, [[]], "r1");
       handler.handleLLMEnd(result("msg_lc") as never, "r1");
       handler.handleChatModelStart({ id: ["x", "ChatAnthropic"] }, [[]], "r2");
@@ -375,8 +375,8 @@ describe("LangChain and LangGraph", () => {
   });
 
   it("falls back to llmOutput.id", async () => {
-    const handler = new MorseCallbackHandler();
-    await morse.run("agent-lc", async () => {
+    const handler = new AmundCallbackHandler();
+    await amund.run("agent-lc", async () => {
       handler.handleChatModelStart({ id: ["x", "ChatOpenAI"] }, [[]], "r1");
       const r = result(undefined);
       (r.llmOutput as Record<string, unknown>).id = "chatcmpl-9";
@@ -388,7 +388,7 @@ describe("LangChain and LangGraph", () => {
 
   it("LangGraph handler records it too", async () => {
     const handler = new LangGraphHandler();
-    await morse.run("agent-lg", async () => {
+    await amund.run("agent-lg", async () => {
       handler.handleChatModelStart({ id: ["x", "ChatAnthropic"] }, [[]], "r1");
       handler.handleLLMEnd(result("msg_lg") as never, "r1");
     });
@@ -399,13 +399,13 @@ describe("LangChain and LangGraph", () => {
   it("a wrapped client called inside a LangChain llm span: the header names the span the SDK exports for the call", async () => {
     const seen: Captured = [];
     const client = wrapA(anthropic(seen));
-    const handler = new MorseCallbackHandler();
-    await morse.run("agent-lc", async () => {
+    const handler = new AmundCallbackHandler();
+    await amund.run("agent-lc", async () => {
       handler.handleChatModelStart({ id: ["x", "ChatAnthropic"] }, [[]], "r1");
       await client.messages.create(PARAMS);
       handler.handleLLMEnd(result("msg_abc") as never, "r1");
     });
-    await morse.flush();
+    await amund.flush();
     const llms = lastSpans().filter((s) => s.type === "llm");
     const tp = parse(seen[0]!.traceparent);
     const named = llms.filter((s) => otelSpanIdFor(s.span_id as string) === tp.spanId);

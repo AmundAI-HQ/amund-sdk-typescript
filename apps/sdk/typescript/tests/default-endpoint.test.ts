@@ -1,6 +1,6 @@
 /**
- * Default ingest host (Amund rebrand, 2026-11-25): api.amundai.com is the
- * default; api.morseai.dev stays a supported alias for the same service.
+ * Default ingest host: api.amundai.com is the default and, since 0.10.0, the
+ * only production host the SDK knows.
  */
 import { describe, expect, it } from "vitest";
 
@@ -13,15 +13,14 @@ describe("default endpoint", () => {
     expect(DEFAULT_ENDPOINT).toBe("https://api.amundai.com/api/v1/traces/batch");
   });
 
-  it("recognises api.amundai.com and api.morseai.dev as the production API", () => {
-    expect([...PROD_API_HOSTS].sort()).toEqual(["api.amundai.com", "api.morseai.dev"]);
-    expect(PROD_API_HOSTS).not.toContain("api.morsehq.dev");
+  it("recognises only api.amundai.com as the production API", () => {
+    expect([...PROD_API_HOSTS]).toEqual(["api.amundai.com"]);
   });
 
   it("derives sibling endpoints on whichever prod host is configured", () => {
     expect(deriveLogsEndpoint(DEFAULT_ENDPOINT)).toBe("https://api.amundai.com/api/v1/logs/ingest");
-    expect(deriveLogsEndpoint("https://api.morseai.dev/api/v1/traces/batch")).toBe(
-      "https://api.morseai.dev/api/v1/logs/ingest",
+    expect(deriveLogsEndpoint("https://api.example.test/api/v1/traces/batch")).toBe(
+      "https://api.example.test/api/v1/logs/ingest",
     );
   });
 });

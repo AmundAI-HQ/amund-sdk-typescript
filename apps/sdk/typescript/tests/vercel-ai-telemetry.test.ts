@@ -1,5 +1,5 @@
 /**
- * MHQ-1216: `morseTelemetry()` / `morseTracer()` send the Vercel AI SDK's OWN
+ * MHQ-1216: `amundTelemetry()` / `amundTracer()` send the Vercel AI SDK's OWN
  * OpenTelemetry spans (via `@ai-sdk/otel`'s `LegacyOpenTelemetry`) through the
  * SDK engine's exporter chain — no traced wrapper functions involved.
  *
@@ -10,7 +10,7 @@
  *
  * `ai` v7 dropped `experimental_telemetry.tracer`: the tracer reaches the AI
  * SDK as a constructor option of the telemetry integration, which is why
- * `morseTelemetry()` takes the integration class.
+ * `amundTelemetry()` takes the integration class.
  */
 
 import { LegacyOpenTelemetry, OpenTelemetry } from "@ai-sdk/otel";
@@ -18,14 +18,14 @@ import { generateText, isStepCount, jsonSchema, tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { buildRedactionConfig } from "../src/_internal/redaction";
 import { getEngine } from "../src/_internal/otel-provider";
 import { getActiveTraceState } from "../src/_internal/tracing";
 import * as browserProvider from "../src/_internal/otel-provider.browser";
 import * as vercelAi from "../src/vercel-ai/index";
-import { morseTelemetry, morseTracer } from "../src/vercel-ai/index";
-import { _resetMorseTelemetryWarning } from "../src/vercel-ai/telemetry";
+import { amundTelemetry, amundTracer } from "../src/vercel-ai/index";
+import { _resetAmundTelemetryWarning } from "../src/vercel-ai/telemetry";
 
 const ENDPOINT = "http://127.0.0.1:1/api/v1/otlp/v1/traces";
 
@@ -67,28 +67,28 @@ function textModel(text = "hello from the mock") {
 let warnSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-  morse._resetForTesting();
-  _resetMorseTelemetryWarning();
+  amund._resetForTesting();
+  _resetAmundTelemetryWarning();
   warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 afterEach(() => {
   warnSpy.mockRestore();
   getEngine().resetForTesting();
-  morse._resetForTesting();
-  _resetMorseTelemetryWarning();
+  amund._resetForTesting();
+  _resetAmundTelemetryWarning();
 });
 
-function morseWarnings(): string[] {
+function amundWarnings(): string[] {
   return warnSpy.mock.calls
     .map((c: unknown[]) => String(c[0]))
-    .filter((m: string) => m.includes("morseTelemetry") || m.includes("AI SDK span"));
+    .filter((m: string) => m.includes("amundTelemetry") || m.includes("AI SDK span"));
 }
 
-describe("morseTelemetry() with an initialised engine", () => {
+describe("amundTelemetry() with an initialised engine", () => {
   it("returns enabled settings carrying the integration, functionId and record flags", () => {
     configureEngine();
-    const settings = morseTelemetry({
+    const settings = amundTelemetry({
       integration: LegacyOpenTelemetry,
       functionId: "support-agent",
       recordInputs: false,
@@ -101,12 +101,12 @@ describe("morseTelemetry() with an initialised engine", () => {
       recordOutputs: true,
     });
     expect("integrations" in settings && settings.integrations).toHaveLength(1);
-    expect(morseWarnings()).toHaveLength(0);
+    expect(amundWarnings()).toHaveLength(0);
   });
 
   it("omits optional keys it was not given", () => {
     configureEngine();
-    const settings = morseTelemetry({ integration: LegacyOpenTelemetry });
+    const settings = amundTelemetry({ integration: LegacyOpenTelemetry });
     expect(Object.keys(settings).sort()).toEqual(["integrations", "isEnabled"]);
   });
 
@@ -115,7 +115,7 @@ describe("morseTelemetry() with an initialised engine", () => {
     const result = await generateText({
       model: textModel(),
       prompt: "say hi",
-      telemetry: morseTelemetry({
+      telemetry: amundTelemetry({
         integration: LegacyOpenTelemetry,
         functionId: "support-agent",
         threadId: "thread-42",
@@ -154,7 +154,7 @@ describe("morseTelemetry() with an initialised engine", () => {
     await generateText({
       model: textModel(),
       prompt: "x",
-      telemetry: morseTelemetry({ integration: LegacyOpenTelemetry, functionId: "billing-bot" }),
+      telemetry: amundTelemetry({ integration: LegacyOpenTelemetry, functionId: "billing-bot" }),
     });
     const spans = await exportedSpans();
     const root = spans.find((s) => s.name === "ai.generateText")!;
@@ -164,9 +164,9 @@ describe("morseTelemetry() with an initialised engine", () => {
     expect(root.resource.attributes["service.name"]).toBeUndefined();
   });
 
-  it("nests tool spans under the operation and shares a trace with an enclosing morse.run()", async () => {
+  it("nests tool spans under the operation and shares a trace with an enclosing amund.run()", async () => {
     // init() builds the real engine; point it at the same capture-enabled config.
-    morse.init({ apiKey: "av_test", endpoint: "http://127.0.0.1:1/api/v1/traces/batch" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_test", endpoint: "http://127.0.0.1:1/api/v1/traces/batch" }); // pragma: allowlist secret
     configureEngine();
     const model = new MockLanguageModelV4({
       doGenerate: [
@@ -198,9 +198,9 @@ describe("morseTelemetry() with an initialised engine", () => {
       ],
     });
 
-    let morseTraceId: string | undefined;
-    await morse.runTraced({ agentName: "outer-agent" }, async () => {
-      morseTraceId = getActiveTraceState()?.traceId;
+    let amundTraceId: string | undefined;
+    await amund.runTraced({ agentName: "outer-agent" }, async () => {
+      amundTraceId = getActiveTraceState()?.traceId;
       await generateText({
         model,
         prompt: "use the tool",
@@ -216,7 +216,7 @@ describe("morseTelemetry() with an initialised engine", () => {
           }),
         },
         stopWhen: isStepCount(2),
-        telemetry: morseTelemetry({ integration: LegacyOpenTelemetry, functionId: "tooly" }),
+        telemetry: amundTelemetry({ integration: LegacyOpenTelemetry, functionId: "tooly" }),
       });
     });
 
@@ -226,9 +226,9 @@ describe("morseTelemetry() with an initialised engine", () => {
     expect(toolSpan).toBeDefined();
     expect(toolSpan.attributes["ai.toolCall.name"]).toBe("lookup");
     expect(toolSpan.spanContext().traceId).toBe(root.spanContext().traceId);
-    expect(morseTraceId).toMatch(/^[0-9a-f]{32}$/);
-    expect(root.spanContext().traceId).toBe(morseTraceId);
-    // Inside a Morse run the Morse root owns the agent name.
+    expect(amundTraceId).toMatch(/^[0-9a-f]{32}$/);
+    expect(root.spanContext().traceId).toBe(amundTraceId);
+    // Inside a Amund run the Amund root owns the agent name.
     expect(root.attributes["amund.agent"]).toBeUndefined();
   });
 
@@ -237,7 +237,7 @@ describe("morseTelemetry() with an initialised engine", () => {
     await generateText({
       model: textModel(),
       prompt: "x",
-      telemetry: morseTelemetry({ integration: OpenTelemetry, functionId: "genai-agent" }),
+      telemetry: amundTelemetry({ integration: OpenTelemetry, functionId: "genai-agent" }),
     });
     const names = (await exportedSpans()).map((s) => s.name);
     expect(names.some((n) => n.startsWith("invoke_agent"))).toBe(true);
@@ -260,20 +260,20 @@ describe("morseTelemetry() with an initialised engine", () => {
     await generateText({
       model: textModel(),
       prompt: "x",
-      telemetry: morseTelemetry({ integration: LegacyOpenTelemetry }),
+      telemetry: amundTelemetry({ integration: LegacyOpenTelemetry }),
     });
     expect(await exportedSpans()).toHaveLength(0);
   });
 });
 
-describe("morseTelemetry() when Morse is not ready", () => {
+describe("amundTelemetry() when Amund is not ready", () => {
   it("returns { isEnabled: false } and warns exactly once, never throwing", () => {
     // engine never configured
-    const first = morseTelemetry({ integration: LegacyOpenTelemetry, functionId: "a" });
-    const second = morseTelemetry({ integration: LegacyOpenTelemetry, functionId: "b" });
+    const first = amundTelemetry({ integration: LegacyOpenTelemetry, functionId: "a" });
+    const second = amundTelemetry({ integration: LegacyOpenTelemetry, functionId: "b" });
     expect(first).toEqual({ isEnabled: false });
     expect(second).toEqual({ isEnabled: false });
-    const warnings = morseWarnings();
+    const warnings = amundWarnings();
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("amund.init");
     expect(warnings[0]).toContain("once per process");
@@ -283,24 +283,24 @@ describe("morseTelemetry() when Morse is not ready", () => {
     const result = await generateText({
       model: textModel("still works"),
       prompt: "x",
-      telemetry: morseTelemetry({ integration: LegacyOpenTelemetry }),
+      telemetry: amundTelemetry({ integration: LegacyOpenTelemetry }),
     });
     expect(result.text).toBe("still works");
   });
 
   it("disables telemetry (and says why) when no integration class is passed", () => {
     configureEngine();
-    const settings = morseTelemetry({} as never);
+    const settings = amundTelemetry({} as never);
     expect(settings).toEqual({ isEnabled: false });
-    expect(morseWarnings()[0]).toContain("@ai-sdk/otel");
+    expect(amundWarnings()[0]).toContain("@ai-sdk/otel");
   });
 });
 
-describe("morseTracer()", () => {
+describe("amundTracer()", () => {
   it("is safe to create before init and starts recording once the engine exists", async () => {
-    const tracer = morseTracer({ metadata: { k: "v" } });
+    const tracer = amundTracer({ metadata: { k: "v" } });
     tracer.startSpan("before-init").end();
-    expect(morseWarnings()).toHaveLength(1);
+    expect(amundWarnings()).toHaveLength(1);
 
     configureEngine();
     const span = tracer.startSpan("after-init");
@@ -312,7 +312,7 @@ describe("morseTracer()", () => {
 
   it("survives a second configure(): it resolves the live provider per span", async () => {
     configureEngine();
-    const tracer = morseTracer();
+    const tracer = amundTracer();
     configureEngine(); // tears down the first provider
     tracer.startSpan("post-reinit").end();
     expect((await exportedSpans()).map((s) => s.name)).toContain("post-reinit");
@@ -321,12 +321,12 @@ describe("morseTracer()", () => {
 
 describe("module shape", () => {
   it("exports the helpers from the vercel-ai entry point alongside createTracedVercelAI", () => {
-    expect(typeof vercelAi.morseTelemetry).toBe("function");
-    expect(typeof vercelAi.morseTracer).toBe("function");
+    expect(typeof vercelAi.amundTelemetry).toBe("function");
+    expect(typeof vercelAi.amundTracer).toBe("function");
     expect(typeof vercelAi.createTracedVercelAI).toBe("function");
   });
 
-  it("the browser engine exposes getTracer() => null, so morseTelemetry() disables itself there", () => {
+  it("the browser engine exposes getTracer() => null, so amundTelemetry() disables itself there", () => {
     expect(browserProvider.getEngine().getTracer()).toBeNull();
   });
 });

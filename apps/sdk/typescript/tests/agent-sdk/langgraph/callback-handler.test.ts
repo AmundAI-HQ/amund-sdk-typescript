@@ -1,7 +1,7 @@
 /**
  * Tests for `src/langgraph/callback-handler.ts` (W2-L.1).
  *
- * Asserts that `MorseCallbackHandler`:
+ * Asserts that `AmundCallbackHandler`:
  *   - exposes the LangGraph-required `name` string,
  *   - opens an `agent` span on `handleChainStart` tagged with adapter,
  *   - resolves the agent name via runName → chain.name → defaultAgentName
@@ -17,7 +17,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
-  MorseCallbackHandler,
+  AmundCallbackHandler,
   getCallbackHandlerClass,
 } from "../../../src/langgraph/callback-handler";
 import { _resetForTesting, getLastTrace, runAsync } from "../../../src/_internal/tracing";
@@ -47,16 +47,16 @@ beforeEach(() => {
 /*  Surface                                                                  */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler — surface", () => {
+describe("AmundCallbackHandler — surface", () => {
   it("constructs without throwing and exposes a string `name`", () => {
-    const handler = new MorseCallbackHandler();
-    expect(handler).toBeInstanceOf(MorseCallbackHandler);
+    const handler = new AmundCallbackHandler();
+    expect(handler).toBeInstanceOf(AmundCallbackHandler);
     expect(typeof handler.name).toBe("string");
     expect(handler.name.length).toBeGreaterThan(0);
   });
 
   it("accepts a `defaultAgentName` option without throwing", () => {
-    const handler = new MorseCallbackHandler({ defaultAgentName: "my-agent" });
+    const handler = new AmundCallbackHandler({ defaultAgentName: "my-agent" });
     expect(handler.name.length).toBeGreaterThan(0);
   });
 });
@@ -65,10 +65,10 @@ describe("MorseCallbackHandler — surface", () => {
 /*  handleChainStart / handleChainEnd                                        */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler — chain spans", () => {
+describe("AmundCallbackHandler — chain spans", () => {
   it("opens an agent span tagged with metadata.adapter='langgraph-js' on handleChainStart", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       handler.handleChainStart(
         { id: ["langchain", "chains", "RunnableSequence"], name: "my-chain" },
         {},
@@ -86,7 +86,7 @@ describe("MorseCallbackHandler — chain spans", () => {
 
   it("uses 'langgraph-agent' fallback when chain has no name and no overrides", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       handler.handleChainStart({}, {}, "run_unnamed");
       handler.handleChainEnd({}, "run_unnamed");
     });
@@ -97,7 +97,7 @@ describe("MorseCallbackHandler — chain spans", () => {
 
   it("prefers runName over chain.name when both are present", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       handler.handleChainStart(
         { name: "ClassName" },
         {},
@@ -117,7 +117,7 @@ describe("MorseCallbackHandler — chain spans", () => {
 
   it("falls back to defaultAgentName option when chain has no name and no runName", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler({ defaultAgentName: "configured-default" });
+      const handler = new AmundCallbackHandler({ defaultAgentName: "configured-default" });
       handler.handleChainStart({}, {}, "run_3");
       handler.handleChainEnd({}, "run_3");
     });
@@ -128,7 +128,7 @@ describe("MorseCallbackHandler — chain spans", () => {
 
   it("closes the span with status='completed' on handleChainEnd", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       handler.handleChainStart({ name: "chain_a" }, {}, "run_4");
       handler.handleChainEnd({}, "run_4");
     });
@@ -139,7 +139,7 @@ describe("MorseCallbackHandler — chain spans", () => {
 
   it("closes the span with status='failed' on handleChainError", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       handler.handleChainStart({ name: "chain_err" }, {}, "run_5");
       handler.handleChainError(new Error("boom"), "run_5");
     });
@@ -154,10 +154,10 @@ describe("MorseCallbackHandler — chain spans", () => {
 /*  Nested chains + multi-chain ordering                                     */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler — nesting and ordering", () => {
+describe("AmundCallbackHandler — nesting and ordering", () => {
   it("nests child chain under parent — child.parent_span_id === parent.span_id", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       await replayNestedChains(handler);
     });
     const spans = lastSpans();
@@ -172,7 +172,7 @@ describe("MorseCallbackHandler — nesting and ordering", () => {
 
   it("handles the happy-path fixture without throwing (chain-level only)", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       await replayHappyPath(handler);
     });
     const spans = lastSpans();
@@ -186,7 +186,7 @@ describe("MorseCallbackHandler — nesting and ordering", () => {
 
   it("emits multiple sequential chain spans in start order", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       handler.handleChainStart({ name: "first" }, {}, "run_a");
       handler.handleChainEnd({}, "run_a");
       handler.handleChainStart({ name: "second" }, {}, "run_b");
@@ -205,9 +205,9 @@ describe("MorseCallbackHandler — nesting and ordering", () => {
 /*  Error absorption                                                         */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler — error absorption", () => {
+describe("AmundCallbackHandler — error absorption", () => {
   it("never throws at LangGraph runtime even with malformed input", () => {
-    const handler = new MorseCallbackHandler();
+    const handler = new AmundCallbackHandler();
     // No active trace + weird inputs — must be silent.
     expect(() =>
       // @ts-expect-error — intentional bad inputs to exercise absorbErrorsSync
@@ -219,7 +219,7 @@ describe("MorseCallbackHandler — error absorption", () => {
 
   it("handleChainEnd for an unknown runId is a no-op (no throw, no span emitted)", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       handler.handleChainEnd({}, "ghost_run");
     });
     const spans = lastSpans();
@@ -247,8 +247,8 @@ describe("getCallbackHandlerClass", () => {
 // AID-09: this suite pins the pre-0.7 (0.6.0) naming (chains as `agent` spans). The default
 // shape is covered in tests/agent-identity-*.test.ts.
 beforeAll(() => {
-  process.env.MORSE_AGENT_IDENTITY = "legacy";
+  process.env.AMUND_AGENT_IDENTITY = "legacy";
 });
 afterAll(() => {
-  delete process.env.MORSE_AGENT_IDENTITY;
+  delete process.env.AMUND_AGENT_IDENTITY;
 });

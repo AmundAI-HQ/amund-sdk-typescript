@@ -60,7 +60,7 @@ const SYNC_STATEMENT_METHODS = ["run", "get", "all", "iterate"] as const;
 
 export class BetterSqlite3Instrumentation extends InstrumentationBase<InstrumentationConfig> {
   constructor(config: InstrumentationConfig = {}) {
-    super("@morsehq/instrumentation-better-sqlite3", "0.1.0", config);
+    super("@amundai/instrumentation-better-sqlite3", "0.1.0", config);
   }
 
   protected init(): InstrumentationNodeModuleDefinition[] {

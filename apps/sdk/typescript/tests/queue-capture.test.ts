@@ -26,7 +26,7 @@ const undo: Array<() => void> = [];
 
 afterEach(() => {
   while (undo.length) undo.pop()!();
-  for (const k of ["MORSE_CAPTURE_QUEUE", "MORSE_CAPTURE_INFRA", "MORSE_CAPTURE_QUEUE_CONSUMER"]) {
+  for (const k of ["AMUND_CAPTURE_QUEUE", "AMUND_CAPTURE_INFRA", "AMUND_CAPTURE_QUEUE_CONSUMER"]) {
     delete process.env[k];
   }
 });
@@ -134,7 +134,7 @@ describe("BullMQ producer", () => {
     expect(q.calls[0].opts).toBe(opts);
   });
 
-  it.each(["MORSE_CAPTURE_QUEUE", "MORSE_CAPTURE_INFRA"])("%s=0 switches it off", async (name) => {
+  it.each(["AMUND_CAPTURE_QUEUE", "AMUND_CAPTURE_INFRA"])("%s=0 switches it off", async (name) => {
     // @spec: INFRACAP-07
     process.env[name] = "0";
     undo.push(patchBullMqQueue(FakeQueue));
@@ -220,7 +220,7 @@ describe("SQS producer", () => {
     await client.send(cmd);
     expect(client.sent[0].input.MessageAttributes).toBeUndefined();
 
-    process.env.MORSE_CAPTURE_INFRA = "0";
+    process.env.AMUND_CAPTURE_INFRA = "0";
     const { spans } = await inTrace(async () => {
       await client.send(new SendMessageCommand({ QueueUrl: QUEUE_URL, MessageBody: "b" }));
     });
@@ -234,7 +234,7 @@ describe("SQS producer", () => {
     await client.send(new ReceiveMessageCommand({ QueueUrl: QUEUE_URL }));
     expect(client.sent[0].input.MessageAttributeNames).toBeUndefined();
 
-    process.env.MORSE_CAPTURE_QUEUE_CONSUMER = "1";
+    process.env.AMUND_CAPTURE_QUEUE_CONSUMER = "1";
     await client.send(new ReceiveMessageCommand({ QueueUrl: QUEUE_URL }));
     expect(client.sent[1].input.MessageAttributeNames).toEqual(["traceparent"]);
   });
@@ -264,7 +264,7 @@ describe("consumer continuation (opt-in)", () => {
 
   it("continues the producer trace for a BullMQ job and an SQS message", async () => {
     // @spec: INFRACAP-08
-    process.env.MORSE_CAPTURE_QUEUE_CONSUMER = "1";
+    process.env.AMUND_CAPTURE_QUEUE_CONSUMER = "1";
     const job = { queueName: "agent-jobs", opts: { telemetry: { metadata: tp } } };
     expect(await seenTrace((cb) => continueFromBullMqJob(job, "w", cb))).toBe(PRODUCER_TRACE);
     const msg = { MessageAttributes: { traceparent: { StringValue: tp } } };
@@ -275,7 +275,7 @@ describe("consumer continuation (opt-in)", () => {
 
   it("records a `process <destination>` span", async () => {
     // @spec: INFRACAP-08
-    process.env.MORSE_CAPTURE_QUEUE_CONSUMER = "1";
+    process.env.AMUND_CAPTURE_QUEUE_CONSUMER = "1";
     const msg = { MessageAttributes: { traceparent: { StringValue: tp } } };
     let state: TraceState | undefined;
     await continueFromSqsMessage(
@@ -296,7 +296,7 @@ describe("consumer continuation (opt-in)", () => {
     ["wrong shape", { MessageAttributes: "nope" }],
   ])("a %s traceparent starts a fresh trace and never throws", async (_label, msg) => {
     // @spec: INFRACAP-08
-    process.env.MORSE_CAPTURE_QUEUE_CONSUMER = "1";
+    process.env.AMUND_CAPTURE_QUEUE_CONSUMER = "1";
     const id = await seenTrace((cb) => continueFromSqsMessage(msg as any, "w", cb));
     expect(id).toMatch(/^[0-9a-f]{32}$/);
     expect(id).not.toBe(PRODUCER_TRACE);

@@ -18,7 +18,7 @@ import {
 
 import { wrapClaudeAgentSDKWithFullInstrumentation } from "../../src/anthropic-agent-sdk";
 import { wrapRunnerWithFullInstrumentation } from "../../src/openai-agents";
-import { MorseCallbackHandler } from "../../src/langgraph";
+import { AmundCallbackHandler } from "../../src/langgraph";
 
 import { FakeClaudeSDKClient } from "./anthropic/fixtures/fake-claude-agent-sdk";
 import { happyPathRunner } from "./openai/fixtures/fake-runner";
@@ -74,7 +74,7 @@ async function captureOpenAISpans(): Promise<
 async function captureLangGraphSpans(): Promise<
   Array<{ type: string; metadata?: Record<string, unknown> }>
 > {
-  const handler = new MorseCallbackHandler();
+  const handler = new AmundCallbackHandler();
   await runAsync({ agentName: "test" }, async () => {
     await replayHappyPath(handler);
     return null;

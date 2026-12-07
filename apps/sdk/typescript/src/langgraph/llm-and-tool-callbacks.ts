@@ -62,7 +62,7 @@ const FRAMEWORK = "langgraph" as const;
 /* ------------------------------------------------------------------------ */
 
 /**
- * Shared per-instance state for the composed `MorseCallbackHandler`.
+ * Shared per-instance state for the composed `AmundCallbackHandler`.
  * Owned/instantiated by W3-L (`langgraph/index.ts`); each W2-L fragment
  * mutates it in place.
  */
@@ -235,7 +235,7 @@ function popAndEnd(
 /* ------------------------------------------------------------------------ */
 
 /**
- * Build the llm + tool slice of an `MorseCallbackHandler`. The
+ * Build the llm + tool slice of an `AmundCallbackHandler`. The
  * returned object can be merged onto the host class instance (W3-L); each
  * method mutates `state` in place so all three fragments share the same
  * `runId → SpanHandle` maps.
@@ -369,7 +369,7 @@ export function createLlmAndToolHandlers(
     });
   };
 
-  const fp = "morse.adapters.langgraph.llm-and-tool";
+  const fp = "amund.adapters.langgraph.llm-and-tool";
 
   return {
     handleLLMStart: absorbErrorsSync(_handleLLMStart, { fingerprint: `${fp}.handleLLMStart` }),

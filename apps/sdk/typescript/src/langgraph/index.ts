@@ -2,7 +2,7 @@
  * `@amundai/sdk/langgraph` — adapter for `@langchain/langgraph` (langgraphjs).
  *
  * W3-L: composes the three W2-L surfaces into a single
- * `MorseCallbackHandler` class exposing the full
+ * `AmundCallbackHandler` class exposing the full
  * `BaseCallbackHandler` shape LangGraph requires:
  *
  *   - chain start/end/error  — from W2-L.1 (`callback-handler.ts`)
@@ -12,8 +12,8 @@
  * Users get a single class to register with LangGraph:
  *
  * ```ts
- * import { MorseCallbackHandler } from "@amundai/sdk/langgraph";
- * await app.invoke(input, { callbacks: [new MorseCallbackHandler()] });
+ * import { AmundCallbackHandler } from "@amundai/sdk/langgraph";
+ * await app.invoke(input, { callbacks: [new AmundCallbackHandler()] });
  * ```
  *
  * The W2-L.1 base class keeps its own private map of open chain spans
@@ -26,8 +26,8 @@
 
 import type { SpanHandle } from "../_internal/tracing";
 import {
-  MorseCallbackHandler as BaseMorseCallbackHandler,
-  type MorseCallbackHandlerOptions,
+  AmundCallbackHandler as BaseAmundCallbackHandler,
+  type AmundCallbackHandlerOptions,
   getCallbackHandlerClass,
 } from "./callback-handler";
 import {
@@ -39,21 +39,21 @@ import { createStreamingHandlers, type StreamingHandlerOptions } from "./streami
 import type { CallbackHandlerSurface, SerializedLike } from "./types";
 
 /** Combined options for the composed handler. */
-export type ComposedMorseCallbackHandlerOptions = MorseCallbackHandlerOptions &
+export type ComposedAmundCallbackHandlerOptions = AmundCallbackHandlerOptions &
   LlmAndToolHandlerOptions &
   StreamingHandlerOptions;
 
 /**
- * Composed `MorseCallbackHandler` — the user-facing class.
+ * Composed `AmundCallbackHandler` — the user-facing class.
  *
- * Inherits chain handlers from `BaseMorseCallbackHandler` (W2-L.1)
+ * Inherits chain handlers from `BaseAmundCallbackHandler` (W2-L.1)
  * and attaches the W2-L.2 llm/tool methods and W2-L.3 streaming method
  * onto each instance. All four sources share a single
  * `LangGraphRunState` so future cross-method correlation can read
  * llm/tool/chain maps from one place.
  */
-export class MorseCallbackHandler
-  extends BaseMorseCallbackHandler
+export class AmundCallbackHandler
+  extends BaseAmundCallbackHandler
   implements CallbackHandlerSurface
 {
   private readonly _state: LangGraphRunState;
@@ -69,7 +69,7 @@ export class MorseCallbackHandler
   public handleToolError!: NonNullable<CallbackHandlerSurface["handleToolError"]>;
   public handleLLMNewToken!: NonNullable<CallbackHandlerSurface["handleLLMNewToken"]>;
 
-  constructor(options?: ComposedMorseCallbackHandlerOptions) {
+  constructor(options?: ComposedAmundCallbackHandlerOptions) {
     super(options);
 
     this._state = {
@@ -163,13 +163,13 @@ export class MorseCallbackHandler
 
 // Low-level pieces for advanced users who want to compose their own
 // handler shape.
-export { BaseMorseCallbackHandler };
+export { BaseAmundCallbackHandler };
 export { getCallbackHandlerClass };
 export { createLlmAndToolHandlers } from "./llm-and-tool-callbacks";
 export { createStreamingHandlers } from "./streaming-and-checkpoint";
 
 export type {
-  MorseCallbackHandlerOptions,
+  AmundCallbackHandlerOptions,
   LangGraphRunState,
   LlmAndToolHandlerOptions,
   StreamingHandlerOptions,

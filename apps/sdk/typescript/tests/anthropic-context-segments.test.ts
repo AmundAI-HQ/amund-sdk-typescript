@@ -13,7 +13,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import {
   extractAnthropicSegments,
   isAnthropicWrapped,
@@ -36,7 +36,7 @@ interface MockTransport {
 
 function installMockTransport(): MockTransport {
   const state: MockTransport = { events: [] };
-  morse._setTransportFactoryForTesting(
+  amund._setTransportFactoryForTesting(
     (_opts: BatchTransportOptions) =>
       ({
         track(event: unknown): boolean {
@@ -72,13 +72,13 @@ const baseResponse = (model = "claude-opus-4-7"): AnthropicMessageResponse => ({
 });
 
 beforeEach(() => {
-  morse._resetForTesting();
-  process.env.MORSE_API_KEY = "av_x";
+  amund._resetForTesting();
+  process.env.AMUND_API_KEY = "av_x";
 });
 
 afterEach(() => {
-  morse._resetForTesting();
-  delete process.env.MORSE_API_KEY;
+  amund._resetForTesting();
+  delete process.env.AMUND_API_KEY;
 });
 
 /* ------------------------------------------------------------------------ */
@@ -320,7 +320,7 @@ describe("extractAnthropicSegments — truncation + hashing", () => {
 // `tracing.ts::sendTrace`), so it's the right introspection point here.
 describe("wrapAnthropic — adds llm span with context_segments", () => {
   it("adds llm span carrying context_segments to the active trace state", async () => {
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
 
     const client = makeFakeClient(() => baseResponse());
     const wrapped = wrapAnthropic(client);
@@ -337,7 +337,7 @@ describe("wrapAnthropic — adds llm span with context_segments", () => {
     await new Promise((r) => setTimeout(r, 10));
 
     expect(client._create).toHaveBeenCalledTimes(1);
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     expect(last).not.toBeNull();
     const spans = last!.spans;
     const llm = spans.find((s) => s.type === "llm") as Record<string, unknown> | undefined;
@@ -354,7 +354,7 @@ describe("wrapAnthropic — adds llm span with context_segments", () => {
 
   it("propagates the underlying call's return value verbatim", async () => {
     installMockTransport();
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const client = makeFakeClient(() => ({
       id: "msg_xyz",
       model: "claude-opus-4-7",
@@ -373,7 +373,7 @@ describe("wrapAnthropic — adds llm span with context_segments", () => {
 
   it("non-invasive: the underlying call's error propagates unchanged", async () => {
     installMockTransport();
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const error = new Error("rate limited");
     const client: AnthropicClientLike = {
       messages: {
@@ -400,11 +400,11 @@ describe("wrapAnthropic — adds llm span with context_segments", () => {
   });
 
   it("emits one llm span per call when run inside an existing trace", async () => {
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const client = makeFakeClient(() => baseResponse());
     const wrapped = wrapAnthropic(client);
 
-    await morse.runTraced({ agentName: "outer-agent" }, async () => {
+    await amund.runTraced({ agentName: "outer-agent" }, async () => {
       await wrapped.messages.create({
         model: "claude-opus-4-7",
         max_tokens: 64,
@@ -422,7 +422,7 @@ describe("wrapAnthropic — adds llm span with context_segments", () => {
     });
 
     // Same trace, two llm spans.
-    const last = morse._getLastTraceForTesting() as { spans: SpanData[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: SpanData[] } | null;
     expect(last).not.toBeNull();
     const spans = last!.spans;
     const llmSpans = spans.filter((s) => s.type === "llm");

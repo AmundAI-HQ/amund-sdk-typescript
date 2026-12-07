@@ -257,7 +257,7 @@ describe("wrapClaudeAgentQuery — MHQ-1416 model alias and framework", () => {
     const agent = spans.find((s) => s.type === "agent");
     expect(agent?.model).toBe("claude-haiku-4-5-20251001");
     const trace = getLastTrace() as { resource?: Record<string, unknown> } | null;
-    expect(trace?.resource?.["morse_ai.framework"]).toBe("claude-agent-sdk");
+    expect(trace?.resource?.["amund.framework"]).toBe("claude-agent-sdk");
   });
 });
 

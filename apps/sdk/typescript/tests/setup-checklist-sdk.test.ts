@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { wrapAnthropic } from "../src/anthropic/index";
 import { wrapOpenAI, type OpenAiClientLike } from "../src/openai/index";
 
@@ -48,23 +48,23 @@ function fakeAnthropic() {
 }
 
 type Last = { trace: Record<string, unknown>; spans: Record<string, unknown>[] };
-const last = (): Last => morse._getLastTraceForTesting() as unknown as Last;
+const last = (): Last => amund._getLastTraceForTesting() as unknown as Last;
 const llm = (): Record<string, unknown> => last().spans.find((s) => s.type === "llm")!;
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 beforeEach(() => {
-  morse._resetForTesting();
-  process.env.MORSE_API_KEY = "av_x"; // pragma: allowlist secret
+  amund._resetForTesting();
+  process.env.AMUND_API_KEY = "av_x"; // pragma: allowlist secret
 });
 afterEach(() => {
-  morse._resetForTesting();
-  delete process.env.MORSE_API_KEY;
+  amund._resetForTesting();
+  delete process.env.AMUND_API_KEY;
 });
 
 describe("SETUP-09 thread facts", () => {
   it("Responses call carries response_id, previous_response_id, conversation_id", async () => {
     // @spec: SETUP-09
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const c = wrapOpenAI(fakeOpenAi());
     await c.responses!.create({
       model: "m",
@@ -85,7 +85,7 @@ describe("SETUP-09 thread facts", () => {
 
   it("absent keys are not set; conversation object uses its id", async () => {
     // @spec: SETUP-09
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const c = wrapOpenAI(fakeOpenAi());
     await c.responses!.create({ model: "m", input: "hi" });
     await settle();
@@ -101,7 +101,7 @@ describe("SETUP-09 thread facts", () => {
 
   it("chat completions get no thread facts", async () => {
     // @spec: SETUP-09
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const c = wrapOpenAI(fakeOpenAi());
     await c.chat.completions.create({ model: "m", messages: [{ role: "user", content: "x" }] });
     await settle();
@@ -112,7 +112,7 @@ describe("SETUP-09 thread facts", () => {
 describe("SETUP-10 end-user capture", () => {
   it("off by default: raw value never sent, no user_id", async () => {
     // @spec: SETUP-10
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const c = wrapOpenAI(fakeOpenAi());
     await c.responses!.create({ model: "m", input: "hi", user: RAW });
     await settle();
@@ -122,7 +122,7 @@ describe("SETUP-10 end-user capture", () => {
 
   it("on: OpenAI user and safety_identifier are hashed", async () => {
     // @spec: SETUP-10
-    morse.init({ apiKey: "av_x", captureEndUser: true }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x", captureEndUser: true }); // pragma: allowlist secret
     const c = wrapOpenAI(fakeOpenAi());
     await c.responses!.create({ model: "m", input: "hi", user: RAW });
     await settle();
@@ -140,9 +140,9 @@ describe("SETUP-10 end-user capture", () => {
 
   it("app-set userId wins; customer_id is never set", async () => {
     // @spec: SETUP-10
-    morse.init({ apiKey: "av_x", captureEndUser: true }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x", captureEndUser: true }); // pragma: allowlist secret
     const c = wrapOpenAI(fakeOpenAi());
-    await morse.run({ agentName: "a", userId: "app-user-1" }, async () => {
+    await amund.run({ agentName: "a", userId: "app-user-1" }, async () => {
       await c.responses!.create({ model: "m", input: "hi", user: RAW });
       return null;
     });
@@ -159,7 +159,7 @@ describe("SETUP-10 end-user capture", () => {
 
   it("Anthropic metadata.user_id: off by default, hashed when on", async () => {
     // @spec: SETUP-10
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const off = wrapAnthropic(fakeAnthropic() as unknown as Parameters<typeof wrapAnthropic>[0]);
     const params = {
       model: "claude-haiku-4-5",
@@ -171,7 +171,7 @@ describe("SETUP-10 end-user capture", () => {
     await settle();
     expect(last().trace.user_id).toBeUndefined();
 
-    morse.init({ apiKey: "av_x", captureEndUser: true }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x", captureEndUser: true }); // pragma: allowlist secret
     const on = wrapAnthropic(fakeAnthropic() as unknown as Parameters<typeof wrapAnthropic>[0]);
     await on.messages.create(params as never);
     await settle();

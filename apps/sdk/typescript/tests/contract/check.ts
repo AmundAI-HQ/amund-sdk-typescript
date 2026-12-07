@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 
 import { getCallbackHandlerClass } from "../../src/langgraph/callback-handler";
-import { installMorseTraceProcessor } from "../../src/openai-agents/trace-processor";
+import { installAmundTraceProcessor } from "../../src/openai-agents/trace-processor";
 import { createTracedVercelAI } from "../../src/vercel-ai";
 import {
   isClaudeAgentSDKWrapped,
@@ -147,11 +147,11 @@ async function version(pkg: string): Promise<string> {
 /* -------------------------------------------------------------------- */
 
 await check("@openai/agents", "addTraceProcessor export still resolves", async () => {
-  const { installed, processor } = await installMorseTraceProcessor();
+  const { installed, processor } = await installAmundTraceProcessor();
   assert.equal(
     installed,
     true,
-    "installMorseTraceProcessor() returned installed:false — the module resolved but " +
+    "installAmundTraceProcessor() returned installed:false — the module resolved but " +
       "addTraceProcessor was missing, or the module did not resolve. Either way the " +
       "OpenAI Agents adapter emits nothing and swallows the reason.",
   );

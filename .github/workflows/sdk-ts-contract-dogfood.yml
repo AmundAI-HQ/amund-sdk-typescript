@@ -1,6 +1,6 @@
 name: SDK TS contract dogfood
 
-# Ported from the retired AmundAI-HQ/morse-ai monorepo
+# Ported from the retired monorepo
 # (.github/workflows/sdk-ts-contract-dogfood.yml).
 #
 # Wire-format contract check: catches the class of bug where the TS SDK
@@ -10,7 +10,7 @@ name: SDK TS contract dogfood
 # round-trip through the real ingest schema.
 #
 # Triggers only on PRs that change the TS SDK (or this workflow). The
-# backend ingest schema now lives in morse-api, so schema-side changes no
+# backend ingest schema now lives in amund-api, so schema-side changes no
 # longer trigger this check from here.
 #
 # Secrets: CI_SDK_SMOKE_API_KEY (required, throwaway dev environment key)
@@ -39,7 +39,7 @@ jobs:
     name: SDK TS wire-format smoke
     runs-on: ubuntu-latest
     env:
-      # AMUND_* since the Amund rebrand; the SDK and smoke.ts still accept MORSE_*.
+      # Every SDK env var is AMUND_*.
       AMUND_API_KEY: ${{ secrets.CI_SDK_SMOKE_API_KEY }}
       AMUND_ENDPOINT: ${{ secrets.CI_SDK_SMOKE_ENDPOINT }}
     steps:

@@ -102,7 +102,7 @@ const _emitAgentSpan = (opts: EmitAgentSpanOptions): SpanHandle | null => {
 export const emitAgentSpan: (opts: EmitAgentSpanOptions) => SpanHandle | null = absorbErrorsSync(
   _emitAgentSpan,
   {
-    fingerprint: "morse.adapters.shared.emitAgentSpan",
+    fingerprint: "amund.adapters.shared.emitAgentSpan",
   },
 ) as (opts: EmitAgentSpanOptions) => SpanHandle | null;
 
@@ -129,7 +129,7 @@ export const emitChainSpan: (opts: EmitChainSpanOptions) => SpanHandle | null = 
       type: "custom",
       metadata: { ...(opts.attributes ?? {}), adapter: opts.adapter, span_kind: "chain" },
     }),
-  { fingerprint: "morse.adapters.shared.emitChainSpan" },
+  { fingerprint: "amund.adapters.shared.emitChainSpan" },
 ) as (opts: EmitChainSpanOptions) => SpanHandle | null;
 
 /* ------------------------------------------------------------------------ */
@@ -199,7 +199,7 @@ const _emitLlmSpan = (opts: EmitLlmSpanOptions): SpanHandle | null => {
 export const emitLlmSpan: (opts: EmitLlmSpanOptions) => SpanHandle | null = absorbErrorsSync(
   _emitLlmSpan,
   {
-    fingerprint: "morse.adapters.shared.emitLlmSpan",
+    fingerprint: "amund.adapters.shared.emitLlmSpan",
   },
 ) as (opts: EmitLlmSpanOptions) => SpanHandle | null;
 
@@ -246,7 +246,7 @@ const _emitToolSpan = (opts: EmitToolSpanOptions): SpanHandle | null => {
 export const emitToolSpan: (opts: EmitToolSpanOptions) => SpanHandle | null = absorbErrorsSync(
   _emitToolSpan,
   {
-    fingerprint: "morse.adapters.shared.emitToolSpan",
+    fingerprint: "amund.adapters.shared.emitToolSpan",
   },
 ) as (opts: EmitToolSpanOptions) => SpanHandle | null;
 
@@ -291,7 +291,7 @@ const _emitSubagentSpan = (opts: EmitSubagentSpanOptions): SpanHandle | null => 
  */
 export const emitSubagentSpan: (opts: EmitSubagentSpanOptions) => SpanHandle | null =
   absorbErrorsSync(_emitSubagentSpan, {
-    fingerprint: "morse.adapters.shared.emitSubagentSpan",
+    fingerprint: "amund.adapters.shared.emitSubagentSpan",
   }) as (opts: EmitSubagentSpanOptions) => SpanHandle | null;
 
 /* ------------------------------------------------------------------------ */
@@ -334,7 +334,7 @@ const _emitHandoffSpan = (opts: EmitHandoffSpanOptions): SpanHandle | null => {
  */
 export const emitHandoffSpan: (opts: EmitHandoffSpanOptions) => SpanHandle | null =
   absorbErrorsSync(_emitHandoffSpan, {
-    fingerprint: "morse.adapters.shared.emitHandoffSpan",
+    fingerprint: "amund.adapters.shared.emitHandoffSpan",
   }) as (opts: EmitHandoffSpanOptions) => SpanHandle | null;
 
 /* ------------------------------------------------------------------------ */
@@ -385,6 +385,6 @@ const _emitHookSpan = (opts: EmitHookSpanOptions): SpanHandle | null => {
 export const emitHookSpan: (opts: EmitHookSpanOptions) => SpanHandle | null = absorbErrorsSync(
   _emitHookSpan,
   {
-    fingerprint: "morse.adapters.shared.emitHookSpan",
+    fingerprint: "amund.adapters.shared.emitHookSpan",
   },
 ) as (opts: EmitHookSpanOptions) => SpanHandle | null;

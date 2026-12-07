@@ -1,20 +1,22 @@
 /**
- * MHQ-1951 (founder decision 2026-11-27): every OTLP span/resource attribute the SDK
- * emits under `morse.*` is emitted under `amund.*` with the same suffix, and ONLY
- * under `amund.*` (no dual emission). `amund.harness.*` is unchanged.
+ * Every OTLP span/resource attribute the SDK emits is under `amund.*` (MHQ-1951,
+ * completed in 0.10.0). No pre-rebrand key is ever emitted.
  */
 
 import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
 import { afterEach, describe, expect, it } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { buildSdkResource, getEngine } from "../src/_internal/otel-provider";
 import { buildRedactionConfig } from "../src/_internal/redaction";
 import { SpanType } from "../src/_internal/spans";
 import { runSync, spanSync } from "../src/_internal/tracing";
 
+/** Pre-rebrand attribute namespaces, which must never be emitted. */
+const LEGACY_KEY = /^morse(_ai)?[._]/i; // legacy-name-ok
+
 afterEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
   getEngine().resetForTesting();
 });
 
@@ -36,7 +38,7 @@ function recorder() {
 }
 
 describe("amund.* attribute namespace", () => {
-  it("emits the exact amund.* keys and no morse.* key on any span or resource", async () => {
+  it("emits the exact amund.* keys and no legacy key on any span or resource", async () => {
     const engine = recorder();
     runSync(
       {
@@ -48,8 +50,8 @@ describe("amund.* attribute namespace", () => {
         agentVersion: "v3",
       } as never,
       () => {
-        morse.setOutcome(true, "resolved");
-        morse.setPrompt("router", 2);
+        amund.setOutcome(true, "resolved");
+        amund.setPrompt("router", 2);
         spanSync({ name: "llm-call", type: SpanType.LLM, metadata: { region: "eu" } }, (h) => {
           if (h?.span) h.span.input_data = { q: 1 };
         });
@@ -81,15 +83,15 @@ describe("amund.* attribute namespace", () => {
     expect(child.attributes["amund.metadata.region"]).toBe('"eu"');
 
     for (const s of spans) {
-      expect(Object.keys(s.attributes).filter((k) => k.startsWith("morse."))).toEqual([]);
+      expect(Object.keys(s.attributes).filter((k) => LEGACY_KEY.test(k))).toEqual([]);
       const res = (s.resource?.attributes ?? {}) as Record<string, unknown>;
-      expect(Object.keys(res).filter((k) => k.startsWith("morse."))).toEqual([]);
+      expect(Object.keys(res).filter((k) => LEGACY_KEY.test(k))).toEqual([]);
     }
   });
 
-  it("buildSdkResource carries amund.process.service_name and no morse.* key", () => {
+  it("buildSdkResource carries amund.process.service_name and no legacy key", () => {
     const r = buildSdkResource("svc") as unknown as { attributes: Record<string, unknown> };
     expect(r.attributes["amund.process.service_name"]).toBe("svc");
-    expect(Object.keys(r.attributes).filter((k) => k.startsWith("morse."))).toEqual([]);
+    expect(Object.keys(r.attributes).filter((k) => LEGACY_KEY.test(k))).toEqual([]);
   });
 });

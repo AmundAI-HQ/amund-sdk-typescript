@@ -1,4 +1,4 @@
-import { baseConfig } from "@morsehq/config-eslint";
+import { baseConfig } from "@amundai/config-eslint";
 
 export default [
   ...baseConfig,

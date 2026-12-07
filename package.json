@@ -1,13 +1,12 @@
 {
-  "name": "morse",
+  "name": "amund",
   "private": true,
   "packageManager": "pnpm@9.15.4",
   "scripts": {
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
     "pre-commit": "pre-commit run --all-files",
     "dev": "pnpm --filter @amundai/sdk dev",
-    "build": "pnpm --filter @amundai/sdk build && pnpm --filter @morsehq-dev/sdk build",
-    "test:shim": "pnpm build && pnpm --filter @morsehq-dev/sdk test",
+    "build": "pnpm --filter @amundai/sdk build",
     "lint": "pnpm --filter @amundai/sdk lint",
     "test": "pnpm --filter @amundai/sdk test",
     "type-check": "pnpm --filter @amundai/sdk type-check",
@@ -142,8 +141,8 @@
     "allowNonAppliedPatches": true
   },
   "devDependencies": {
-    "@morsehq/config-eslint": "workspace:*",
-    "@morsehq/config-ts": "workspace:*",
+    "@amundai/config-eslint": "workspace:*",
+    "@amundai/config-ts": "workspace:*",
     "js-yaml": "^4.3.2",
     "lint-staged": "^15.2.10",
     "prettier": "^3.5.2",

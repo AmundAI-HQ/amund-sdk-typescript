@@ -4,15 +4,15 @@
  * Covers:
  *   - Module-level singleton API surface (init, track, batchTrack, record,
  *     run, span, flush, shutdown, version).
- *   - Env-based auto-init (track without prior init reads MORSE_API_KEY).
- *   - MORSE_DISABLED makes everything a no-op.
+ *   - Env-based auto-init (track without prior init reads AMUND_API_KEY).
+ *   - AMUND_DISABLED makes everything a no-op.
  *   - Non-invasive guarantee — no public function ever throws.
  *   - Destination-URL transparency log fires once per (process, endpoint).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { type BatchTransport } from "../src/_internal/transport";
 
 interface MockTransport {
@@ -41,47 +41,47 @@ function installMockTransport(): MockTransport {
       // through unknown so we don't have to mirror them all.
     } as unknown as BatchTransport;
   };
-  morse._setTransportFactoryForTesting(factory);
+  amund._setTransportFactoryForTesting(factory);
   return state;
 }
 
 const ENV_KEYS = [
-  "MORSE_API_KEY",
-  "MORSE_ENDPOINT",
-  "MORSE_DISABLED",
-  "MORSE_FLUSH_INTERVAL_SECONDS",
-  "MORSE_SDK_DEBUG",
-  "MORSE_SDK_DISABLE_TELEMETRY",
+  "AMUND_API_KEY",
+  "AMUND_ENDPOINT",
+  "AMUND_DISABLED",
+  "AMUND_FLUSH_INTERVAL_SECONDS",
+  "AMUND_SDK_DEBUG",
+  "AMUND_SDK_DISABLE_TELEMETRY",
 ];
 
 beforeEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
   for (const k of ENV_KEYS) delete process.env[k];
 });
 
 afterEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
   for (const k of ENV_KEYS) delete process.env[k];
 });
 
 describe("public API surface", () => {
   it("exports module-level singleton functions", () => {
-    expect(typeof morse.init).toBe("function");
-    expect(typeof morse.track).toBe("function");
-    expect(typeof morse.batchTrack).toBe("function");
-    expect(typeof morse.record).toBe("function");
-    expect(typeof morse.run).toBe("function");
-    expect(typeof morse.runTraced).toBe("function");
-    expect(typeof morse.span).toBe("function");
-    expect(typeof morse.spanAsync).toBe("function");
-    expect(typeof morse.startSpan).toBe("function");
-    expect(typeof morse.flush).toBe("function");
-    expect(typeof morse.shutdown).toBe("function");
-    expect(typeof morse.injectTraceparent).toBe("function");
-    expect(typeof morse.extractTraceparent).toBe("function");
-    expect(typeof morse.linkRecord).toBe("function");
-    expect(typeof morse.setPrompt).toBe("function");
-    expect(typeof morse.version).toBe("string");
+    expect(typeof amund.init).toBe("function");
+    expect(typeof amund.track).toBe("function");
+    expect(typeof amund.batchTrack).toBe("function");
+    expect(typeof amund.record).toBe("function");
+    expect(typeof amund.run).toBe("function");
+    expect(typeof amund.runTraced).toBe("function");
+    expect(typeof amund.span).toBe("function");
+    expect(typeof amund.spanAsync).toBe("function");
+    expect(typeof amund.startSpan).toBe("function");
+    expect(typeof amund.flush).toBe("function");
+    expect(typeof amund.shutdown).toBe("function");
+    expect(typeof amund.injectTraceparent).toBe("function");
+    expect(typeof amund.extractTraceparent).toBe("function");
+    expect(typeof amund.linkRecord).toBe("function");
+    expect(typeof amund.setPrompt).toBe("function");
+    expect(typeof amund.version).toBe("string");
   });
 });
 
@@ -90,8 +90,8 @@ describe("init() + explicit api key", () => {
     const transport = installMockTransport();
     const infoSpy = vi.spyOn(console, "info").mockImplementation(() => undefined);
 
-    morse.init({ apiKey: "av_explicit", endpoint: "https://example.test/api" });
-    morse.track({ agentId: "test", runData: { success: true } });
+    amund.init({ apiKey: "av_explicit", endpoint: "https://example.test/api" });
+    amund.track({ agentId: "test", runData: { success: true } });
 
     expect(transport.events).toHaveLength(1);
     const calls = infoSpy.mock.calls.map((c) => String(c[0]));
@@ -104,8 +104,8 @@ describe("init() + explicit api key", () => {
   it("does not re-log when init() is called twice with the same endpoint", () => {
     installMockTransport();
     const infoSpy = vi.spyOn(console, "info").mockImplementation(() => undefined);
-    morse.init({ apiKey: "av_a", endpoint: "https://example.test/x" });
-    morse.init({ apiKey: "av_a", endpoint: "https://example.test/x" });
+    amund.init({ apiKey: "av_a", endpoint: "https://example.test/x" });
+    amund.init({ apiKey: "av_a", endpoint: "https://example.test/x" });
     const initLogs = infoSpy.mock.calls
       .map((c) => String(c[0]))
       .filter((m) => m.includes("Amund SDK initialized"));
@@ -116,8 +116,8 @@ describe("init() + explicit api key", () => {
   it("re-logs when the endpoint changes", () => {
     installMockTransport();
     const infoSpy = vi.spyOn(console, "info").mockImplementation(() => undefined);
-    morse.init({ apiKey: "av_a", endpoint: "https://example.test/x" });
-    morse.init({ apiKey: "av_a", endpoint: "https://example.test/y" });
+    amund.init({ apiKey: "av_a", endpoint: "https://example.test/x" });
+    amund.init({ apiKey: "av_a", endpoint: "https://example.test/y" });
     const initLogs = infoSpy.mock.calls
       .map((c) => String(c[0]))
       .filter((m) => m.includes("Amund SDK initialized"));
@@ -127,13 +127,13 @@ describe("init() + explicit api key", () => {
 });
 
 describe("env-based auto-init", () => {
-  it("auto-initializes from MORSE_API_KEY on first track()", () => {
+  it("auto-initializes from AMUND_API_KEY on first track()", () => {
     const transport = installMockTransport();
-    process.env.MORSE_API_KEY = "av_from_env";
-    process.env.MORSE_ENDPOINT = "https://env.example/api";
+    process.env.AMUND_API_KEY = "av_from_env";
+    process.env.AMUND_ENDPOINT = "https://env.example/api";
     const infoSpy = vi.spyOn(console, "info").mockImplementation(() => undefined);
 
-    morse.track({ agentId: "auto", runData: { success: true } });
+    amund.track({ agentId: "auto", runData: { success: true } });
 
     expect(transport.events).toHaveLength(1);
     const initLogs = infoSpy.mock.calls
@@ -148,8 +148,8 @@ describe("env-based auto-init", () => {
     installMockTransport();
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
-    morse.track({ agentId: "noop1", runData: {} });
-    morse.track({ agentId: "noop2", runData: {} });
+    amund.track({ agentId: "noop1", runData: {} });
+    amund.track({ agentId: "noop2", runData: {} });
 
     const noKeyWarnings = warnSpy.mock.calls
       .map((c) => String(c[0]))
@@ -159,16 +159,16 @@ describe("env-based auto-init", () => {
   });
 });
 
-describe("MORSE_DISABLED", () => {
+describe("AMUND_DISABLED", () => {
   it("makes init() and track() complete no-ops", () => {
     const transport = installMockTransport();
-    process.env.MORSE_DISABLED = "1";
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_DISABLED = "1";
+    process.env.AMUND_API_KEY = "av_x";
 
-    morse.init({ apiKey: "av_x" });
-    morse.track({ agentId: "x", runData: {} });
-    morse.batchTrack([{ a: 1 }, { a: 2 }]);
-    morse.record({ agent: "x", success: true });
+    amund.init({ apiKey: "av_x" });
+    amund.track({ agentId: "x", runData: {} });
+    amund.batchTrack([{ a: 1 }, { a: 2 }]);
+    amund.record({ agent: "x", success: true });
 
     expect(transport.events).toHaveLength(0);
   });
@@ -176,7 +176,7 @@ describe("MORSE_DISABLED", () => {
 
 describe("non-invasive guarantee", () => {
   it("track() returns undefined and does not throw on transport failure", () => {
-    morse._setTransportFactoryForTesting(
+    amund._setTransportFactoryForTesting(
       () =>
         ({
           track(): boolean {
@@ -190,34 +190,34 @@ describe("non-invasive guarantee", () => {
           },
         }) as unknown as BatchTransport,
     );
-    process.env.MORSE_API_KEY = "av_chaos";
+    process.env.AMUND_API_KEY = "av_chaos";
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
-    expect(() => morse.track({ agentId: "x", runData: {} })).not.toThrow();
+    expect(() => amund.track({ agentId: "x", runData: {} })).not.toThrow();
     warnSpy.mockRestore();
   });
 
   it("init() with a thrown factory does not break the caller", () => {
-    morse._setTransportFactoryForTesting(() => {
+    amund._setTransportFactoryForTesting(() => {
       throw new Error("factory failed");
     });
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
-    expect(() => morse.init({ apiKey: "av_x" })).not.toThrow();
+    expect(() => amund.init({ apiKey: "av_x" })).not.toThrow();
     warnSpy.mockRestore();
   });
 
   it("public API never propagates exceptions even with malformed args", () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
     installMockTransport();
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     // @ts-expect-error — intentionally wrong shape to force absorbErrors path.
-    expect(() => morse.track(undefined)).not.toThrow();
+    expect(() => amund.track(undefined)).not.toThrow();
     // @ts-expect-error — intentionally wrong shape.
-    expect(() => morse.batchTrack(undefined)).not.toThrow();
+    expect(() => amund.batchTrack(undefined)).not.toThrow();
     // @ts-expect-error — intentionally wrong shape.
-    expect(() => morse.record(undefined)).not.toThrow();
+    expect(() => amund.record(undefined)).not.toThrow();
     warnSpy.mockRestore();
   });
 });
@@ -232,16 +232,16 @@ describe("non-invasive guarantee", () => {
 // actually ships the trace (see `tracing.ts::sendTrace`), so it's the right
 // introspection point for `run()`/`runTraced()`/`record()` here.
 function lastTrace(): { trace: Record<string, unknown>; spans: Array<Record<string, unknown>> } {
-  const entry = morse._getLastTraceForTesting();
+  const entry = amund._getLastTraceForTesting();
   expect(entry).not.toBeNull();
   return entry as { trace: Record<string, unknown>; spans: Array<Record<string, unknown>> };
 }
 
 describe("record() builds a wire payload", () => {
   it("maps RunRecord fields onto the trace + span", () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    morse.record({
+    amund.record({
       agent: "lead-qualifier",
       success: true,
       cost: 0.043,
@@ -270,9 +270,9 @@ describe("record() builds a wire payload", () => {
 
 describe("run() emits a trace via the transport", () => {
   it("captures the inner work as a single agent span", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    const result = await morse.runTraced({ agentName: "my-agent" }, async (handle) => {
+    const result = await amund.runTraced({ agentName: "my-agent" }, async (handle) => {
       handle.setOutcome(true, "qualified");
       return 7;
     });
@@ -286,10 +286,10 @@ describe("run() emits a trace via the transport", () => {
   });
 
   it("captures failure on a thrown error", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
     await expect(
-      morse.runTraced({ agentName: "fail-agent" }, async () => {
+      amund.runTraced({ agentName: "fail-agent" }, async () => {
         throw new Error("boom");
       }),
     ).rejects.toThrow("boom");
@@ -303,9 +303,9 @@ describe("run() emits a trace via the transport", () => {
 
   // @spec: MHQ-1157
   it("never guesses success on a clean exit when the caller didn't set outcome", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    await morse.runTraced({ agentName: "happy-agent" }, async () => "done");
+    await amund.runTraced({ agentName: "happy-agent" }, async () => "done");
 
     expect(lastTrace().trace.success).toBeUndefined();
     expect(lastTrace().trace.status).toBe("completed");
@@ -313,22 +313,22 @@ describe("run() emits a trace via the transport", () => {
 
   // @spec: MHQ-1157
   it("module-level setOutcome declares the active trace's outcome", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    await morse.runTraced({ agentName: "declared-agent" }, async () => {
-      morse.setOutcome(true, "qualified");
+    await amund.runTraced({ agentName: "declared-agent" }, async () => {
+      amund.setOutcome(true, "qualified");
     });
 
     expect(lastTrace().trace.success).toBe(true);
     expect(lastTrace().trace.outcome).toBe("qualified");
-    expect(() => morse.setOutcome(false)).not.toThrow(); // outside a trace
+    expect(() => amund.setOutcome(false)).not.toThrow(); // outside a trace
   });
 
   it("explicit setOutcome wins over inference even when the run throws", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
     await expect(
-      morse.runTraced({ agentName: "partial-agent" }, async (handle) => {
+      amund.runTraced({ agentName: "partial-agent" }, async (handle) => {
         handle.setOutcome(true, "partial");
         throw new Error("late failure");
       }),
@@ -345,9 +345,9 @@ describe("run() emits a trace via the transport", () => {
 // Python SDK's `run(thread_id=..., user_id=..., user_metadata=..., source=...)`.
 describe("run() thread/user/source attribution (MHQ-748)", () => {
   it("propagates threadId, userId, and userMetadata onto the trace dict", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    await morse.runTraced(
+    await amund.runTraced(
       {
         agentName: "chat-agent",
         threadId: "thread-123",
@@ -367,9 +367,9 @@ describe("run() thread/user/source attribution (MHQ-748)", () => {
   });
 
   it("coerces non-string userMetadata values to strings", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    await morse.runTraced(
+    await amund.runTraced(
       { agentName: "chat-agent", userMetadata: { retryCount: 3 as unknown as string } },
       async () => "ok",
     );
@@ -379,9 +379,9 @@ describe("run() thread/user/source attribution (MHQ-748)", () => {
   });
 
   it("omits thread_id/user_id/user_metadata entirely when not provided", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    await morse.runTraced({ agentName: "plain-agent" }, async () => "ok");
+    await amund.runTraced({ agentName: "plain-agent" }, async () => "ok");
 
     const trace = lastTrace();
     expect(trace.trace.thread_id).toBeUndefined();
@@ -390,41 +390,41 @@ describe("run() thread/user/source attribution (MHQ-748)", () => {
   });
 
   it("honours a valid internal `source` override on the trace resource", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    await morse.runTraced({ agentName: "copilot-agent", source: "copilot" }, async () => "ok");
+    await amund.runTraced({ agentName: "copilot-agent", source: "copilot" }, async () => "ok");
 
     const trace = lastTrace() as unknown as { resource?: Record<string, unknown> };
     // `git.revision` (ATTR-06) rides the same envelope when the checkout/CI has one, so
     // assert the source label rather than the whole object.
-    expect(trace.resource).toMatchObject({ "morse_ai.source": "copilot" });
+    expect(trace.resource).toMatchObject({ "amund.source": "copilot" });
   });
 
   it("silently ignores an invalid `source` value", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    await morse.runTraced(
+    await amund.runTraced(
       { agentName: "bad-source-agent", source: "not-a-real-source" },
       async () => "ok",
     );
 
     const trace = lastTrace() as unknown as { resource?: Record<string, unknown> };
     // Absence of the label is the signal; `git.revision` may legitimately be present (ATTR-06).
-    expect(trace.resource?.["morse_ai.source"]).toBeUndefined();
+    expect(trace.resource?.["amund.source"]).toBeUndefined();
   });
 });
 
 // MHQ-751: setContext() attaches cost-attribution dimensions to the
 // currently active trace, so every child span downstream inherits them.
-// Mirrors the Python SDK's `morse_ai.set_context(**dims)`.
+// Mirrors the Python SDK's `amund.set_context(**dims)`.
 describe("setContext() (MHQ-751)", () => {
   it("merges dimensions into an active trace's user_metadata", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    await morse.runTraced(
+    await amund.runTraced(
       { agentName: "middleware-agent", userMetadata: { feature: "doc-qa" } },
       async () => {
-        morse.setContext({ customerId: "acme" });
+        amund.setContext({ customerId: "acme" });
         return "ok";
       },
     );
@@ -434,12 +434,12 @@ describe("setContext() (MHQ-751)", () => {
   });
 
   it("overwrites an existing key on the same trace rather than duplicating it", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    await morse.runTraced(
+    await amund.runTraced(
       { agentName: "middleware-agent", userMetadata: { feature: "doc-qa" } },
       async () => {
-        morse.setContext({ feature: "search" });
+        amund.setContext({ feature: "search" });
         return "ok";
       },
     );
@@ -448,10 +448,10 @@ describe("setContext() (MHQ-751)", () => {
   });
 
   it("coerces non-string values via String()", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    await morse.runTraced({ agentName: "middleware-agent" }, async () => {
-      morse.setContext({ retryCount: 3, enabled: true });
+    await amund.runTraced({ agentName: "middleware-agent" }, async () => {
+      amund.setContext({ retryCount: 3, enabled: true });
       return "ok";
     });
 
@@ -459,11 +459,11 @@ describe("setContext() (MHQ-751)", () => {
   });
 
   it("is a silent no-op with no active trace", () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    expect(() => morse.setContext({ customerId: "acme" })).not.toThrow();
+    expect(() => amund.setContext({ customerId: "acme" })).not.toThrow();
     // No trace was ever opened, so there's nothing to assert against — the
     // point is purely that this never throws.
-    expect(morse._getActiveTraceStateForTesting()).toBeNull();
+    expect(amund._getActiveTraceStateForTesting()).toBeNull();
   });
 });

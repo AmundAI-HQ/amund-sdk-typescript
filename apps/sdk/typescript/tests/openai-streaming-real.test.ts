@@ -11,7 +11,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 
 import OpenAI from "openai";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { type OpenAiClientLike, wrapOpenAI } from "../src/openai/index";
 
 const MODEL = "gpt-4.1-nano-2025-04-14";
@@ -124,7 +124,7 @@ function wrapped(handler: Handler): OpenAI {
 }
 
 function onlyLlm(): Record<string, unknown> {
-  const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+  const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
   expect(last).not.toBeNull();
   const llm = last!.spans.filter((s) => s.type === "llm");
   expect(llm).toHaveLength(1);
@@ -132,19 +132,19 @@ function onlyLlm(): Record<string, unknown> {
 }
 
 beforeEach(() => {
-  morse._resetForTesting();
-  morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+  amund._resetForTesting();
+  amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
 });
 
 afterEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
 });
 
 it("MHQ-1407: chat stream with include_usage records model, tokens, cost and output", async () => {
   // @spec: MHQ-1407
   const c = wrapped(() => streamResponse(sse(chatChunks(true))));
   let text = "";
-  await morse.run({ agentName: "ts-stream-chat" }, async () => {
+  await amund.run({ agentName: "ts-stream-chat" }, async () => {
     const stream = await c.chat.completions.create({
       model: "gpt-4.1-nano",
       messages: [{ role: "user", content: "hi" }],
@@ -167,7 +167,7 @@ it("MHQ-1407: chat stream with include_usage records model, tokens, cost and out
 it("MHQ-1407: chat stream without include_usage keeps the model and says usage is missing", async () => {
   // @spec: MHQ-1407
   const c = wrapped(() => streamResponse(sse(chatChunks(false))));
-  await morse.run({ agentName: "ts-stream-nousage" }, async () => {
+  await amund.run({ agentName: "ts-stream-nousage" }, async () => {
     const stream = await c.chat.completions.create({
       model: "gpt-4.1-nano",
       messages: [{ role: "user", content: "hi" }],
@@ -184,7 +184,7 @@ it("MHQ-1407: chat stream without include_usage keeps the model and says usage i
 it("MHQ-1407: responses stream records usage from response.completed", async () => {
   // @spec: MHQ-1407
   const c = wrapped(() => streamResponse(sse(RESPONSES_EVENTS, false)));
-  await morse.run({ agentName: "ts-stream-responses" }, async () => {
+  await amund.run({ agentName: "ts-stream-responses" }, async () => {
     const stream = await c.responses.create({ model: "gpt-4.1-nano", input: "hi", stream: true });
     for await (const _ of stream) void _;
   });
@@ -199,7 +199,7 @@ it("MHQ-1407: responses stream records usage from response.completed", async () 
 it("MHQ-1407: a stream returned from run() and read afterwards stays in that trace", async () => {
   // @spec: MHQ-1407
   const c = wrapped(() => streamResponse(sse(chatChunks(true))));
-  const stream = (await morse.run({ agentName: "ts-route" }, async () =>
+  const stream = (await amund.run({ agentName: "ts-route" }, async () =>
     c.chat.completions.create({
       model: "gpt-4.1-nano",
       messages: [{ role: "user", content: "hi" }],
@@ -207,10 +207,10 @@ it("MHQ-1407: a stream returned from run() and read afterwards stays in that tra
       stream_options: { include_usage: true },
     }),
   )) as AsyncIterable<unknown>;
-  expect(morse._getLastTraceForTesting()).toBeNull(); // held open, not yet sent
+  expect(amund._getLastTraceForTesting()).toBeNull(); // held open, not yet sent
   for await (const _ of stream) void _;
   await new Promise((r) => setTimeout(r, 10));
-  const last = morse._getLastTraceForTesting() as { trace: { agent: string } } | null;
+  const last = amund._getLastTraceForTesting() as { trace: { agent: string } } | null;
   expect(last?.trace.agent).toBe("ts-route");
   expect(onlyLlm().input_tokens).toBe(120);
 });
@@ -239,7 +239,7 @@ it("wrapOpenAI keeps the APIPromise: .withResponse() works on a wrapped client",
         headers: { "content-type": "application/json", "x-request-id": "req_123" },
       }),
   );
-  await morse.run({ agentName: "ts-with-response" }, async () => {
+  await amund.run({ agentName: "ts-with-response" }, async () => {
     const { data, response } = await c.chat.completions
       .create({ model: "gpt-4.1-nano", messages: [{ role: "user", content: "hi" }] })
       .withResponse();
@@ -263,7 +263,7 @@ it("a failed call records a failed llm span with the requested model", async () 
       ),
   );
   await expect(
-    morse.run({ agentName: "ts-fail" }, async () => {
+    amund.run({ agentName: "ts-fail" }, async () => {
       await c.chat.completions.create({
         model: "gpt-nope",
         messages: [{ role: "user", content: "hi" }],

@@ -5,11 +5,11 @@
  * MHQ-482: port of `apps/sdk/python/src/amund/adapters/langchain.py`.
  *
  * No hard import — `@langchain/core` is an optional peer dep. We mirror the
- * `BaseCallbackHandler` method surface our `MorseCallbackHandler` needs to
+ * `BaseCallbackHandler` method surface our `AmundCallbackHandler` needs to
  * implement (or duck-type when the base class isn't installed). Verified
  * against `@langchain/core/dist/callbacks/base.d.ts` — method names and
  * argument order match exactly (this is the SAME base class LangGraph JS's
- * `MorseCallbackHandler` in `../langgraph/` implements; the two adapters
+ * `AmundCallbackHandler` in `../langgraph/` implements; the two adapters
  * are structurally siblings, not a subclass relationship, because
  * `@langchain/core`'s `BaseCallbackHandler` surface is identical whether a
  * handler is registered on a plain chain or a LangGraph graph).

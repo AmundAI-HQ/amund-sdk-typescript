@@ -5,7 +5,7 @@
  * Why this exists — and why a build job would NOT have caught it:
  * `next build` (webpack, production) tolerated the Node-only imports that
  * `next dev --turbopack` rejected outright, so CI's existing
- * `turbo build --filter=@morsehq/web` passed while every developer on a
+ * web-app `turbo build` passed while every developer on a
  * clean checkout hit a hard build error. The regression was invisible for
  * another reason too: `dist/` is gitignored, so machines with output built
  * before the breakage kept working. A static assertion on the built artifact

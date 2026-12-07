@@ -3,7 +3,7 @@
  *
  * Real LangGraph runs invoke `BaseCallbackHandler` methods in a specific
  * order. This fixture replays canonical sequences directly against an
- * `MorseCallbackHandler` instance so tests stay independent of the
+ * `AmundCallbackHandler` instance so tests stay independent of the
  * `@langchain/core` peer dep.
  *
  * Used by:

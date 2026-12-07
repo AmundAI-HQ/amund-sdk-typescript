@@ -1,5 +1,5 @@
 /**
- * `morseTelemetry()` / `morseTracer()` — send the Vercel AI SDK's OWN
+ * `amundTelemetry()` / `amundTracer()` — send the Vercel AI SDK's OWN
  * OpenTelemetry spans to Amund (MHQ-1216), as an alternative to the traced
  * replacement functions from `createTracedVercelAI()` (which stay as they are).
  *
@@ -12,7 +12,7 @@
  * GenAI-semconv `invoke_agent` / `chat` / `execute_tool` names). Both accept a
  * `tracer`. The pre-v7 `experimental_telemetry: { tracer }` option is GONE
  * from core — passing a tracer there does nothing on v7 — so the tracer has to
- * be handed to the integration. That is what `morseTelemetry()` does.
+ * be handed to the integration. That is what `amundTelemetry()` does.
  *
  * Why a tracer from Amund's private provider, not the global one
  * ---------------------------------------------------------------
@@ -56,7 +56,7 @@ import {
 import { getEngine, isOtelAvailable } from "../_internal/otel-provider";
 
 /** Metadata values the AI SDK has always accepted (`experimental_telemetry.metadata`). */
-export type MorseTelemetryMetadata = Record<string, string | number | boolean>;
+export type AmundTelemetryMetadata = Record<string, string | number | boolean>;
 
 /** Attribute prefix the AI SDK used for `experimental_telemetry.metadata` entries. */
 const METADATA_PREFIX = "ai.telemetry.metadata.";
@@ -64,13 +64,13 @@ const METADATA_PREFIX = "ai.telemetry.metadata.";
 /** A `Telemetry` integration class from `@ai-sdk/otel` (`LegacyOpenTelemetry` / `OpenTelemetry`). */
 export type TelemetryIntegrationClass<I extends object> = new (options: { tracer: Tracer }) => I;
 
-export interface MorseTracerOptions {
+export interface AmundTracerOptions {
   /**
    * Extra metadata stamped on every span as `ai.telemetry.metadata.<key>` —
    * the attribute the AI SDK's own `metadata` option produced before v7.
    * Non-primitive values are dropped.
    */
-  metadata?: MorseTelemetryMetadata;
+  metadata?: AmundTelemetryMetadata;
   /** Conversation / session id; stamped as `ai.telemetry.metadata.thread_id`. */
   threadId?: string;
   /** End-user id; stamped as `ai.telemetry.metadata.user_id`. */
@@ -82,7 +82,7 @@ export interface MorseTracerOptions {
   agentName?: string;
 }
 
-export interface MorseTelemetryOptions<I extends object> extends MorseTracerOptions {
+export interface AmundTelemetryOptions<I extends object> extends AmundTracerOptions {
   /**
    * The integration class to instantiate with Amund's tracer: pass
    * `LegacyOpenTelemetry` (or `OpenTelemetry`) from `@ai-sdk/otel`. The SDK
@@ -106,7 +106,7 @@ export interface MorseTelemetryOptions<I extends object> extends MorseTracerOpti
  * `generateText` / `streamText` / `ToolLoopAgent` and friends. Structurally a
  * subset of `ai`'s `TelemetryOptions`.
  */
-export interface MorseTelemetrySettings<I extends object = object> {
+export interface AmundTelemetrySettings<I extends object = object> {
   isEnabled: boolean;
   functionId?: string;
   recordInputs?: boolean;
@@ -122,7 +122,7 @@ export interface MorseTelemetrySettings<I extends object = object> {
 let warningEmitted = false;
 
 /** Test hook — clears the once-per-process latch. */
-export function _resetMorseTelemetryWarning(): void {
+export function _resetAmundTelemetryWarning(): void {
   warningEmitted = false;
 }
 
@@ -139,9 +139,9 @@ function warnOnce(message: string): void {
 function unavailableReason(): string {
   return isOtelAvailable()
     ? "Amund is not initialised, so AI SDK telemetry is switched off for this call — call " +
-        "amund.init({ apiKey }) (or set AMUND_API_KEY, or MORSE_API_KEY, and run it once) before the first AI SDK call."
+        "amund.init({ apiKey }) (or set AMUND_API_KEY, and run it once) before the first AI SDK call."
     : "this is the browser build, where the OTLP span pipeline does not exist, so AI SDK " +
-        "telemetry is switched off — use morseTelemetry() in server-side code.";
+        "telemetry is switched off — use amundTelemetry() in server-side code.";
 }
 
 /* ------------------------------------------------------------------------ */
@@ -154,7 +154,7 @@ function isAttributeValue(v: unknown): v is string | number | boolean {
   );
 }
 
-function buildExtraAttributes(opts: MorseTracerOptions): Attributes {
+function buildExtraAttributes(opts: AmundTracerOptions): Attributes {
   const attrs: Attributes = {};
   for (const [key, value] of Object.entries(opts.metadata ?? {})) {
     if (isAttributeValue(value)) attrs[`${METADATA_PREFIX}${key}`] = value;
@@ -175,7 +175,7 @@ function hasValidParent(ctx: Context): boolean {
  * holding a dead one) and stamps the per-call attributes. Before `init()` it
  * returns non-recording spans and says so once.
  */
-class MorseScopedTracer implements Tracer {
+class AmundScopedTracer implements Tracer {
   constructor(
     private readonly extra: Attributes,
     private readonly agentName: string | undefined,
@@ -242,15 +242,15 @@ class MorseScopedTracer implements Tracer {
 
 /**
  * A `Tracer` that records into Amund's pipeline, for anything that accepts
- * one: `new LegacyOpenTelemetry({ tracer: morseTracer() })`, or the pre-v7
- * `experimental_telemetry: { isEnabled: true, tracer: morseTracer() }`.
+ * one: `new LegacyOpenTelemetry({ tracer: amundTracer() })`, or the pre-v7
+ * `experimental_telemetry: { isEnabled: true, tracer: amundTracer() }`.
  *
  * Safe to create before `amund.init()` (it looks the engine up per span); until
  * `init()` runs its spans are non-recording and a single warning is printed.
  * Never throws.
  */
-export function morseTracer(options: MorseTracerOptions = {}): Tracer {
-  return new MorseScopedTracer(buildExtraAttributes(options), options.agentName);
+export function amundTracer(options: AmundTracerOptions = {}): Tracer {
+  return new AmundScopedTracer(buildExtraAttributes(options), options.agentName);
 }
 
 /**
@@ -260,12 +260,12 @@ export function morseTracer(options: MorseTracerOptions = {}): Tracer {
  * ```ts
  * import { generateText } from "ai";
  * import { LegacyOpenTelemetry } from "@ai-sdk/otel";
- * import { morseTelemetry } from "@amundai/sdk/vercel-ai";
+ * import { amundTelemetry } from "@amundai/sdk/vercel-ai";
  *
  * await generateText({
  *   model,
  *   prompt,
- *   telemetry: morseTelemetry({
+ *   telemetry: amundTelemetry({
  *     integration: LegacyOpenTelemetry, // or OpenTelemetry
  *     functionId: "support-agent",
  *     threadId,
@@ -286,29 +286,29 @@ export function morseTracer(options: MorseTracerOptions = {}): Tracer {
  * `createTracedVercelAI()` is unchanged and remains the way to get Amund's
  * typed `agent` / `llm` spans without any OTel integration.
  */
-export function morseTelemetry<I extends object>(
-  options: MorseTelemetryOptions<I>,
-): MorseTelemetrySettings<I> | { isEnabled: false } {
+export function amundTelemetry<I extends object>(
+  options: AmundTelemetryOptions<I>,
+): AmundTelemetrySettings<I> | { isEnabled: false } {
   try {
     if (getEngine().getTracer() === null) {
-      warnOnce(`morseTelemetry() returned { isEnabled: false } — ${unavailableReason()}`);
+      warnOnce(`amundTelemetry() returned { isEnabled: false } — ${unavailableReason()}`);
       return { isEnabled: false };
     }
     if (typeof options?.integration !== "function") {
       warnOnce(
-        "morseTelemetry() needs { integration } — pass LegacyOpenTelemetry (or OpenTelemetry) from " +
+        "amundTelemetry() needs { integration } — pass LegacyOpenTelemetry (or OpenTelemetry) from " +
           '"@ai-sdk/otel", which the AI SDK v7 requires to emit OpenTelemetry spans — so telemetry ' +
           "is switched off for this call.",
       );
       return { isEnabled: false };
     }
-    const tracer = morseTracer({
+    const tracer = amundTracer({
       metadata: options.metadata,
       threadId: options.threadId,
       userId: options.userId,
       agentName: options.agentName ?? options.functionId,
     });
-    const settings: MorseTelemetrySettings<I> = {
+    const settings: AmundTelemetrySettings<I> = {
       isEnabled: true,
       integrations: [new options.integration({ tracer })],
     };

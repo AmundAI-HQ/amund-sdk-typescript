@@ -48,7 +48,7 @@ const SHARED: Options = {
   // MHQ-758: `splitting: false` made every entry point above a fully
   // self-contained bundle — each with its OWN copy of `_internal/tracing.ts`
   // / `otel-provider.ts` module-scope singletons (the `OtelEngine`,
-  // `transport`, `lastTrace`). `morse.init()` called via the top-level
+  // `transport`, `lastTrace`). `amund.init()` called via the top-level
   // `@amundai/sdk` entry never reached the state any subpath adapter
   // (`/vercel-ai`, `/anthropic`, `/langgraph`, ...) actually read from —
   // spans silently went nowhere. Confirmed via `dist/*/index.js` all
@@ -74,7 +74,7 @@ const SHARED: Options = {
  */
 function browserStubs(): NonNullable<Options["esbuildPlugins"]>[number] {
   return {
-    name: "morse-browser-stubs",
+    name: "amund-browser-stubs",
     setup(build) {
       build.onResolve(
         { filter: /(^|\/)(otel-provider|db-capture|infra-capture|auto-detect)$/ },

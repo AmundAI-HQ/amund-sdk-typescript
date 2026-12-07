@@ -13,9 +13,9 @@ import {
 import { getEngine } from "../src/_internal/otel-provider";
 import { buildRedactionConfig } from "../src/_internal/redaction";
 import { _resetForTesting, getLastTrace, runAsync, runSync } from "../src/_internal/tracing";
-import { MorseCallbackHandler as LangGraphHandler } from "../src/langgraph";
-import { MorseCallbackHandler as LangChainHandler } from "../src/langchain/callback-handler";
-import { MorseTraceProcessor } from "../src/openai-agents/trace-processor";
+import { AmundCallbackHandler as LangGraphHandler } from "../src/langgraph";
+import { AmundCallbackHandler as LangChainHandler } from "../src/langchain/callback-handler";
+import { AmundTraceProcessor } from "../src/openai-agents/trace-processor";
 
 interface WireSpan {
   span_id: string;
@@ -32,10 +32,10 @@ const meta = (): Record<string, unknown> => (traceDict().metadata ?? {}) as Reco
 
 beforeEach(() => {
   _resetForTesting();
-  delete process.env.MORSE_AGENT_IDENTITY;
+  delete process.env.AMUND_AGENT_IDENTITY;
 });
 afterEach(() => {
-  delete process.env.MORSE_AGENT_IDENTITY;
+  delete process.env.AMUND_AGENT_IDENTITY;
   _resetForTesting();
 });
 
@@ -120,7 +120,7 @@ describe("LangGraph handler", () => {
     expect(spans()[0]!.name).toBe("research-assistant");
   });
 
-  it("AID-04: run('airline-support') keeps the discovered root and records morse_app", async () => {
+  it("AID-04: run('airline-support') keeps the discovered root and records amund_app", async () => {
     // @spec: AID-04
     await runAsync({ agentName: "airline-support" }, async () => {
       const h = new LangGraphHandler();
@@ -137,7 +137,7 @@ describe("LangGraph handler", () => {
       h.handleChainEnd({}, "r0");
     });
     expect(traceDict().agent).toBe("Triage Agent");
-    expect(meta()).toEqual({ identity_source: "framework", morse_app: "airline-support" });
+    expect(meta()).toEqual({ identity_source: "framework", amund_app: "airline-support" });
     expect(spans().filter((s) => s.type === "agent" && s.name === "airline-support")).toHaveLength(
       0,
     );
@@ -212,9 +212,9 @@ describe("LangGraph handler", () => {
     expect(byName.get("analyst_3")!.parent_span_id).toBe(byName.get("hedge-fund")!.span_id);
   });
 
-  it("AID-09: MORSE_AGENT_IDENTITY=legacy restores agent spans and the run name", async () => {
+  it("AID-09: AMUND_AGENT_IDENTITY=legacy restores agent spans and the run name", async () => {
     // @spec: AID-09
-    process.env.MORSE_AGENT_IDENTITY = "legacy";
+    process.env.AMUND_AGENT_IDENTITY = "legacy";
     await runAsync({ agentName: "airline-support" }, async () => {
       const h = new LangGraphHandler();
       h.handleChainStart(
@@ -267,7 +267,7 @@ describe("openai-agents processor", () => {
   it("AID-02/AID-05: task/turn are chain spans, the starting agent is not a second agent", async () => {
     // @spec: AID-02, AID-05
     await runAsync({ agentName: "airline-support" }, async () => {
-      const p = new MorseTraceProcessor();
+      const p = new AmundTraceProcessor();
       const events = [
         sp("t", "task", "Agent workflow"),
         sp("a", "agent", "Triage Agent", "t"),
@@ -281,7 +281,7 @@ describe("openai-agents processor", () => {
     expect(all.filter((s) => s.type === "tool" && /^(task|turn)\./.test(s.name))).toHaveLength(0);
     expect(all.filter((s) => s.type === "agent").map((s) => s.name)).toEqual(["Triage Agent"]);
     expect(traceDict().agent).toBe("Triage Agent");
-    expect(meta().morse_app).toBe("airline-support");
+    expect(meta().amund_app).toBe("airline-support");
     const turn = all.find((s) => s.name === "turn")!;
     const tool = all.find((s) => s.type === "tool")!;
     expect(turn.metadata?.span_kind).toBe("chain");
@@ -291,7 +291,7 @@ describe("openai-agents processor", () => {
   it("AID-02: a handoff target is the sub-agent span, not a duplicate agent span", async () => {
     // @spec: AID-02
     await runAsync({ agentName: "app" }, async () => {
-      const p = new MorseTraceProcessor();
+      const p = new AmundTraceProcessor();
       const a = sp("a", "agent", "Triage");
       const h = sp("h", "handoff", undefined, "a", { from_agent: "Triage", to_agent: "Billing" });
       const b = sp("b", "agent", "Billing", "a");

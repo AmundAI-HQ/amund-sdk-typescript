@@ -17,7 +17,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
-  MorseTraceProcessor,
+  AmundTraceProcessor,
   type OpenAISpanLike,
 } from "../../../src/openai-agents/trace-processor";
 import { _resetForTesting, getLastTrace, runAsync } from "../../../src/_internal/tracing";
@@ -48,7 +48,7 @@ function tokenSum(spans: WireSpan[]): number {
 }
 
 async function drive(spans: OpenAISpanLike[]): Promise<WireSpan[]> {
-  const proc = new MorseTraceProcessor();
+  const proc = new AmundTraceProcessor();
   await runAsync({ agentName: "t" }, async () => {
     // Open in order, close in reverse — the SDK's own nesting.
     for (const s of spans) proc.onSpanStart(s);

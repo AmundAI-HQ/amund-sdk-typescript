@@ -22,7 +22,7 @@ import { wrapRunner } from "./runner-wrapper";
 import { installLlmAndToolInstrumentation } from "./llm-and-tool";
 import { installHandoffInstrumentation } from "./handoff";
 import { installGuardrailInstrumentation } from "./guardrail";
-import { MorseTraceProcessor, installMorseTraceProcessor } from "./trace-processor";
+import { AmundTraceProcessor, installAmundTraceProcessor } from "./trace-processor";
 
 import type { RunnerLike } from "./types";
 
@@ -43,9 +43,9 @@ export {
 export { installLlmAndToolInstrumentation } from "./llm-and-tool";
 export { installHandoffInstrumentation } from "./handoff";
 export { installGuardrailInstrumentation } from "./guardrail";
-export { MorseTraceProcessor, installMorseTraceProcessor } from "./trace-processor";
+export { AmundTraceProcessor, installAmundTraceProcessor } from "./trace-processor";
 export type {
-  MorseTraceProcessorOptions,
+  AmundTraceProcessorOptions,
   AgentsModuleLike,
   OpenAISpanLike,
   OpenAITraceLike,
@@ -68,7 +68,7 @@ export interface FullOpenAIInstrumentationOptions {
  * Wrap an OpenAI Agents `Runner` with the full instrumentation stack:
  *
  *   1. Outer `agent` span via `wrapRunner` (provides the trace context).
- *   2. SDK-native span translation via `MorseTraceProcessor`
+ *   2. SDK-native span translation via `AmundTraceProcessor`
  *      registered through the SDK's `addTraceProcessor()` pipeline —
  *      catches `agent` / `response` / `generation` / `function` /
  *      `handoff` / `guardrail` / `mcp_list_tools` / `custom` spans.
@@ -98,7 +98,7 @@ export function wrapRunnerWithFullInstrumentation<R extends RunnerLike>(
   // by the time a real run() resolves (a live model round trip), this
   // fire-and-forget install has virtually always finished; if it somehow
   // hasn't, enrichment is just skipped for that run (never throws).
-  let installedProcessor: MorseTraceProcessor | null = null;
+  let installedProcessor: AmundTraceProcessor | null = null;
 
   const wrapped = wrapRunner(runner, {
     defaultAgentName: options.defaultAgentName,
@@ -109,7 +109,7 @@ export function wrapRunnerWithFullInstrumentation<R extends RunnerLike>(
       const rawResponses = (result as { rawResponses?: unknown }).rawResponses;
       if (installedProcessor && Array.isArray(rawResponses)) {
         installedProcessor.enrichFromRunResult(
-          rawResponses as Parameters<MorseTraceProcessor["enrichFromRunResult"]>[0],
+          rawResponses as Parameters<AmundTraceProcessor["enrichFromRunResult"]>[0],
           model,
         );
       }
@@ -131,7 +131,7 @@ export function wrapRunnerWithFullInstrumentation<R extends RunnerLike>(
   const offHandoff = installHandoffInstrumentation(wrapped);
   const offGuardrail = installGuardrailInstrumentation(wrapped);
 
-  void installMorseTraceProcessor(llmAndToolOpts).then((result) => {
+  void installAmundTraceProcessor(llmAndToolOpts).then((result) => {
     if (result.installed) {
       installedProcessor = result.processor;
     }

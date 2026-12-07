@@ -26,7 +26,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import * as diagnostics from "../src/_internal/diagnostics";
 import { coerceDims } from "../src/_internal/tracing";
 
@@ -52,17 +52,17 @@ function detonatingGetter(): Record<string, unknown> {
 }
 
 beforeEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
   diagnostics._resetForTesting();
-  process.env.MORSE_API_KEY = "mhq_test"; // pragma: allowlist secret
-  process.env.MORSE_ENDPOINT = "https://api.example.test";
+  process.env.AMUND_API_KEY = "mhq_test"; // pragma: allowlist secret
+  process.env.AMUND_ENDPOINT = "https://api.example.test";
 });
 
 afterEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
   diagnostics._resetForTesting();
-  delete process.env.MORSE_API_KEY;
-  delete process.env.MORSE_ENDPOINT;
+  delete process.env.AMUND_API_KEY;
+  delete process.env.AMUND_ENDPOINT;
 });
 
 describe("MHQ-947: coercion failures stay inside the SDK", () => {
@@ -87,23 +87,23 @@ describe("MHQ-947: coercion failures stay inside the SDK", () => {
   });
 
   it("setContext does not throw into host code", async () => {
-    morse.init({ apiKey: "mhq_test", endpoint: "https://api.example.test" }); // pragma: allowlist secret
+    amund.init({ apiKey: "mhq_test", endpoint: "https://api.example.test" }); // pragma: allowlist secret
 
     await expect(
-      morse.runTraced({ agentName: "coercion-probe" }, async () => {
+      amund.runTraced({ agentName: "coercion-probe" }, async () => {
         // Before MHQ-947 this threw straight through.
-        morse.setContext({ customerId: "c-42", feature: detonator, team: "core" });
+        amund.setContext({ customerId: "c-42", feature: detonator, team: "core" });
         return "done";
       }),
     ).resolves.toBe("done");
   });
 
   it("run({ userMetadata }) does not break trace start", async () => {
-    morse.init({ apiKey: "mhq_test", endpoint: "https://api.example.test" }); // pragma: allowlist secret
+    amund.init({ apiKey: "mhq_test", endpoint: "https://api.example.test" }); // pragma: allowlist secret
 
     let bodyRan = false;
     // Before MHQ-947 the callback never ran: coercion happened at trace start.
-    await morse.runTraced(
+    await amund.runTraced(
       { agentName: "coercion-probe", userMetadata: { customerId: "c-7", bad: detonator } },
       async () => {
         bodyRan = true;
@@ -114,13 +114,13 @@ describe("MHQ-947: coercion failures stay inside the SDK", () => {
   });
 
   it("a throwing getter in span metadata does not kill the trace", async () => {
-    morse.init({ apiKey: "mhq_test", endpoint: "https://api.example.test" }); // pragma: allowlist secret
+    amund.init({ apiKey: "mhq_test", endpoint: "https://api.example.test" }); // pragma: allowlist secret
 
     // This is the one that terminated a real Node process on rc.4/rc.5:
     // redactValue -> buildTraceDict -> endTrace -> runAsync, unguarded.
     await expect(
-      morse.runTraced({ agentName: "coercion-probe" }, async () => {
-        await morse.spanAsync(
+      amund.runTraced({ agentName: "coercion-probe" }, async () => {
+        await amund.spanAsync(
           { name: "s", type: "custom", metadata: { bad: detonatingGetter() } },
           async () => "inner",
         );

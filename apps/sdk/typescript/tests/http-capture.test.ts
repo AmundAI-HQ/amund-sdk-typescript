@@ -49,9 +49,9 @@ beforeEach(() => {
 afterEach(() => {
   disableHttpCapture();
   for (const k of [
-    "MORSE_CAPTURE_HTTP",
-    "MORSE_CAPTURE_INFRA",
-    "MORSE_CAPTURE_HTTP_EXCLUDE_HOSTS",
+    "AMUND_CAPTURE_HTTP",
+    "AMUND_CAPTURE_INFRA",
+    "AMUND_CAPTURE_HTTP_EXCLUDE_HOSTS",
   ]) {
     delete process.env[k];
   }
@@ -119,8 +119,8 @@ describe("HTTP capture", () => {
   });
 
   it.each([
-    ["MORSE_CAPTURE_HTTP", "0"],
-    ["MORSE_CAPTURE_INFRA", "off"],
+    ["AMUND_CAPTURE_HTTP", "0"],
+    ["AMUND_CAPTURE_INFRA", "off"],
   ])("%s=%s switches it off", (name, value) => {
     // @spec: INFRACAP-02
     disableHttpCapture();
@@ -171,7 +171,7 @@ describe("HTTP capture", () => {
     ).toHaveLength(0);
 
     disableHttpCapture();
-    process.env.MORSE_CAPTURE_HTTP_EXCLUDE_HOSTS = "Example.test, 127.0.0.1";
+    process.env.AMUND_CAPTURE_HTTP_EXCLUDE_HOSTS = "Example.test, 127.0.0.1";
     enableHttpCapture();
     expect(
       await inTrace(async () => {
@@ -180,7 +180,7 @@ describe("HTTP capture", () => {
     ).toHaveLength(0);
 
     disableHttpCapture();
-    delete process.env.MORSE_CAPTURE_HTTP_EXCLUDE_HOSTS;
+    delete process.env.AMUND_CAPTURE_HTTP_EXCLUDE_HOSTS;
     enableHttpCapture();
     const spans = await inTrace(async () => {
       // An LLM provider is already an `llm` span from the adapter; recording it
@@ -196,7 +196,7 @@ describe("HTTP capture", () => {
     expect(spans).toHaveLength(0);
   });
 
-  it("never traces the Morse ingest host", async () => {
+  it("never traces the Amund ingest host", async () => {
     // @spec: INFRACAP-06
     disableHttpCapture();
     enableHttpCapture({ endpoint: `${base}/api/v1/traces/batch` });
@@ -206,13 +206,13 @@ describe("HTTP capture", () => {
     expect(spans).toHaveLength(0);
   });
 
-  it("never traces a production API host: the default and the api.morseai.dev alias", async () => {
+  it("never traces the production API host", async () => {
     // @spec: INFRACAP-06
     disableHttpCapture();
-    delete process.env.MORSE_ENDPOINT;
+    delete process.env.AMUND_ENDPOINT;
     enableHttpCapture();
     const spans = await inTrace(async () => {
-      for (const origin of ["https://api.amundai.com", "https://api.morseai.dev"]) {
+      for (const origin of ["https://api.amundai.com"]) {
         channel("undici:request:create").publish({
           request: { origin, method: "POST", path: "/api/v1/traces/batch" },
         });

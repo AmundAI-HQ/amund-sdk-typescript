@@ -113,38 +113,38 @@ describe("maybeEnableDbCaptureFromEnv", () => {
   afterEach(() => {
     disableDbCapture();
     getEngine().resetForTesting();
-    delete process.env.MORSE_CAPTURE_DB;
-    delete process.env.MORSE_CAPTURE_INFRA;
+    delete process.env.AMUND_CAPTURE_DB;
+    delete process.env.AMUND_CAPTURE_INFRA;
   });
 
-  it("is ON by default when no MORSE_CAPTURE_* flag is set", () => {
+  it("is ON by default when no AMUND_CAPTURE_* flag is set", () => {
     // @spec: INFRACAP-01
     configureEngine();
     maybeEnableDbCaptureFromEnv();
     expect(_getRegisteredInstrumentationsForTesting()?.length).toBe(3);
   });
 
-  it.each(["0", "false", "no", "off"])("MORSE_CAPTURE_DB=%s opts out", (value) => {
+  it.each(["0", "false", "no", "off"])("AMUND_CAPTURE_DB=%s opts out", (value) => {
     // @spec: INFRACAP-02
     configureEngine();
-    process.env.MORSE_CAPTURE_DB = value;
+    process.env.AMUND_CAPTURE_DB = value;
     maybeEnableDbCaptureFromEnv();
     expect(_getRegisteredInstrumentationsForTesting()).toBeNull();
   });
 
-  it("MORSE_CAPTURE_INFRA=0 opts out", () => {
+  it("AMUND_CAPTURE_INFRA=0 opts out", () => {
     // @spec: INFRACAP-02
     configureEngine();
-    process.env.MORSE_CAPTURE_INFRA = "0";
+    process.env.AMUND_CAPTURE_INFRA = "0";
     maybeEnableDbCaptureFromEnv();
     expect(_getRegisteredInstrumentationsForTesting()).toBeNull();
   });
 
-  it("a specific MORSE_CAPTURE_DB=1 wins over MORSE_CAPTURE_INFRA=0", () => {
+  it("a specific AMUND_CAPTURE_DB=1 wins over AMUND_CAPTURE_INFRA=0", () => {
     // @spec: INFRACAP-02
     configureEngine();
-    process.env.MORSE_CAPTURE_INFRA = "0";
-    process.env.MORSE_CAPTURE_DB = "1";
+    process.env.AMUND_CAPTURE_INFRA = "0";
+    process.env.AMUND_CAPTURE_DB = "1";
     maybeEnableDbCaptureFromEnv();
     expect(_getRegisteredInstrumentationsForTesting()?.length).toBe(3);
   });
@@ -152,7 +152,7 @@ describe("maybeEnableDbCaptureFromEnv", () => {
   it("an unrecognised value falls back to the default (on)", () => {
     // @spec: INFRACAP-02
     configureEngine();
-    process.env.MORSE_CAPTURE_INFRA = "maybe";
+    process.env.AMUND_CAPTURE_INFRA = "maybe";
     maybeEnableDbCaptureFromEnv();
     expect(_getRegisteredInstrumentationsForTesting()?.length).toBe(3);
   });
@@ -235,8 +235,8 @@ describe("better-sqlite3 end-to-end", () => {
     await engine.flush();
   });
 
-  describe("correlation with morse.span()/run()", () => {
-    it("a query inside morse.span() carries the span's trace id and nests as a child", async () => {
+  describe("correlation with amund.span()/run()", () => {
+    it("a query inside amund.span() carries the span's trace id and nests as a child", async () => {
       let sqlSpanIdHex: string | undefined;
       let dbTraceIdSeen: string | undefined;
 
@@ -255,13 +255,13 @@ describe("better-sqlite3 end-to-end", () => {
       expect(created).toBeDefined();
       expect(dbTraceIdSeen).toBeDefined();
       expect(created!.spanContext().traceId).toBe(dbTraceIdSeen);
-      // Nests under the morse.span() block's synthetic OTel parent — same
+      // Nests under the amund.span() block's synthetic OTel parent — same
       // 16-hex truncation convention `otel-provider.ts::withOtelSpanContext`
       // documents.
       expect(created!.parentSpanContext?.spanId).toBe(sqlSpanIdHex!.slice(0, 16));
     });
 
-    it("a query inside morse.run() (no child span()) nests under the root span", async () => {
+    it("a query inside amund.run() (no child span()) nests under the root span", async () => {
       let rootSpanIdHex: string | undefined;
       let traceIdSeen: string | undefined;
 
@@ -280,7 +280,7 @@ describe("better-sqlite3 end-to-end", () => {
       expect(created!.parentSpanContext?.spanId).toBe(rootSpanIdHex!.slice(0, 16));
     });
 
-    it("two sibling morse.span() blocks produce DB spans under different parents", async () => {
+    it("two sibling amund.span() blocks produce DB spans under different parents", async () => {
       const spanIds: string[] = [];
       runSync({ agentName: "sibling-agent" }, () => {
         spanSync({ name: "first", type: "custom" }, (handle) => {
@@ -305,7 +305,7 @@ describe("better-sqlite3 end-to-end", () => {
       expect(parents).toEqual([spanIds[0]!.slice(0, 16), spanIds[1]!.slice(0, 16)].sort());
     });
 
-    it("a query outside any morse.run()/span() records NO span (no orphan root)", async () => {
+    it("a query outside any amund.run()/span() records NO span (no orphan root)", async () => {
       // @spec: INFRACAP-03
       const db = new Database(":memory:");
       db.exec("CREATE TABLE y (a INTEGER)");
@@ -340,7 +340,7 @@ describe("better-sqlite3 end-to-end", () => {
         (s) => s.attributes["db.system.name"] === "sqlite",
       );
       expect(dbSpans).toHaveLength(5);
-      // ...and the rest are one summary span on the Morse trace.
+      // ...and the rest are one summary span on the Amund trace.
       const summaries = state!.completedSpans.filter(
         (s) => s.metadata?.["infra.suppressed_count"] !== undefined,
       );

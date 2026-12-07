@@ -2,7 +2,7 @@
  * Dogfood: LangGraph JS adapter.
  *
  * Builds a small StateGraph with one LLM node, invokes it with the
- * MorseCallbackHandler attached, and sends traces to Amund dev.
+ * AmundCallbackHandler attached, and sends traces to Amund dev.
  *
  * Required env:
  *   OPENAI_API_KEY      (LangChain uses OpenAI here by default)
@@ -14,7 +14,7 @@
  */
 
 import { runAsync, getLastTrace } from "../src/_internal/tracing";
-import { MorseCallbackHandler } from "../src/langgraph";
+import { AmundCallbackHandler } from "../src/langgraph";
 import { requireEnv, runDogfood } from "./_common";
 
 interface QueryResult {
@@ -74,7 +74,7 @@ async function main(): Promise<QueryResult> {
     .addEdge("model", END)
     .compile();
 
-  const handler = new MorseCallbackHandler({
+  const handler = new AmundCallbackHandler({
     defaultAgentName: "dogfood-langgraph",
   });
 
