@@ -15,7 +15,7 @@ import * as diagnostics from "../src/_internal/diagnostics";
 import { apiKeyShapeProblem } from "../src/_internal/env";
 import { DropReportingExporter } from "../src/_internal/otel-provider";
 import { BatchTransport } from "../src/_internal/transport";
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 
 const HEX64 = "0123456789abcdef".repeat(4);
 const SPANS = [{} as ReadableSpan];
@@ -67,24 +67,24 @@ describe("API key shape check", () => {
   });
 
   it("init() warns once for a malformed key and still initialises", () => {
-    morse._resetForTesting();
-    morse.init({ apiKey: "mhq_prod_abc123", endpoint: "http://127.0.0.1:9/api/v1/traces/batch" }); // pragma: allowlist secret
+    amund._resetForTesting();
+    amund.init({ apiKey: "mhq_prod_abc123", endpoint: "http://127.0.0.1:9/api/v1/traces/batch" }); // pragma: allowlist secret
     const lines = warnings(warnSpy).filter((l) => l.includes("looks malformed"));
     expect(lines).toEqual([
-      "amund: Amund API key looks malformed (it looks truncated or mistyped). Check AMUND_API_KEY (or MORSE_API_KEY).",
+      "amund: Amund API key looks malformed (it looks truncated or mistyped). Check AMUND_API_KEY.",
     ]);
     expect(lines[0]).not.toContain("abc123");
-    morse._resetForTesting();
+    amund._resetForTesting();
   });
 
   it("init() says nothing for a well-formed key", () => {
-    morse._resetForTesting();
-    morse.init({
+    amund._resetForTesting();
+    amund.init({
       apiKey: `mhq_prod_${HEX64}`, // pragma: allowlist secret
       endpoint: "http://127.0.0.1:9/api/v1/traces/batch",
     });
     expect(warnings(warnSpy).some((l) => l.includes("looks malformed"))).toBe(false);
-    morse._resetForTesting();
+    amund._resetForTesting();
   });
 });
 
@@ -93,25 +93,25 @@ describe("OTLP path", () => {
     const err = Object.assign(new Error("Unauthorized"), { code: 401, name: "OTLPExporterError" });
     const exporter = new DropReportingExporter(
       inner({ code: ExportResultCode.FAILED, error: err }),
-      "api.morseai.dev",
+      "api.amundai.com",
     );
     exporter.export(SPANS, () => {});
     expect(warnings(warnSpy)).toContain(
-      "amund: Amund rejected the API key (401): 1 span(s) dropped. Check AMUND_API_KEY (or MORSE_API_KEY) or get a new key in Settings → API keys.",
+      "amund: Amund rejected the API key (401): 1 span(s) dropped. Check AMUND_API_KEY or get a new key in Settings → API keys.",
     );
   });
 
   it("a DNS failure reads as unreachable and says spans are not buffered", () => {
-    const err = Object.assign(new Error("getaddrinfo ENOTFOUND api.morseai.dev"), {
+    const err = Object.assign(new Error("getaddrinfo ENOTFOUND api.amundai.com"), {
       code: "ENOTFOUND",
     });
     const exporter = new DropReportingExporter(
       inner({ code: ExportResultCode.FAILED, error: err }),
-      "api.morseai.dev",
+      "api.amundai.com",
     );
     exporter.export(SPANS, () => {});
     expect(warnings(warnSpy)).toContain(
-      "amund: Amund unreachable (api.morseai.dev): 1 span(s) dropped after retries. Spans are not buffered across outages.",
+      "amund: Amund unreachable (api.amundai.com): 1 span(s) dropped after retries. Spans are not buffered across outages.",
     );
     expect(diagnostics.drainCounters()).toEqual([
       { reason: "retry_exhausted", category: "span", quantity: 1 },
@@ -123,20 +123,20 @@ describe("OTLP path", () => {
     try {
       const slow = new DropReportingExporter(
         inner({ code: ExportResultCode.FAILED, error: new Error("ETIMEDOUT") }, 3_000),
-        "api.morseai.dev",
+        "api.amundai.com",
         1_500,
       );
       slow.export(SPANS, () => {});
       slow.export(SPANS, () => {});
       await vi.advanceTimersByTimeAsync(3_100);
       const retrying = warnings(warnSpy).filter((l) => l.includes("retrying"));
-      expect(retrying).toEqual(["amund: Amund not responding (api.morseai.dev), retrying…"]);
+      expect(retrying).toEqual(["amund: Amund not responding (api.amundai.com), retrying…"]);
 
       warnSpy.mockClear();
       diagnostics.noteDelivered();
       const quick = new DropReportingExporter(
         inner({ code: ExportResultCode.SUCCESS }, 100),
-        "api.morseai.dev",
+        "api.amundai.com",
         1_500,
       );
       quick.export(SPANS, () => {});
@@ -149,21 +149,21 @@ describe("OTLP path", () => {
 });
 
 describe("raw error detail is debug-only for explained failures", () => {
-  it("hides the raw line unless MORSE_SDK_DEBUG is set", () => {
+  it("hides the raw line unless AMUND_SDK_DEBUG is set", () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    diagnostics.report(new Error("getaddrinfo ENOTFOUND api.morseai.dev"), {
-      fingerprint: "morse.otel_provider.force_flush",
+    diagnostics.report(new Error("getaddrinfo ENOTFOUND api.amundai.com"), {
+      fingerprint: "amund.otel_provider.force_flush",
       localOnlyInDebug: true,
     });
     expect(warnings(warnSpy).some((l) => l.includes("amund internal error"))).toBe(false);
 
-    vi.stubEnv("MORSE_SDK_DEBUG", "1");
-    diagnostics.report(new Error("getaddrinfo ENOTFOUND api.morseai.dev"), {
-      fingerprint: "morse.otel_provider.force_flush",
+    vi.stubEnv("AMUND_SDK_DEBUG", "1");
+    diagnostics.report(new Error("getaddrinfo ENOTFOUND api.amundai.com"), {
+      fingerprint: "amund.otel_provider.force_flush",
       localOnlyInDebug: true,
     });
     expect(errSpy).toHaveBeenCalledWith(
-      expect.stringContaining("amund internal error [morse.otel_provider.force_flush]"),
+      expect.stringContaining("amund internal error [amund.otel_provider.force_flush]"),
       expect.anything(),
     );
   });
@@ -171,7 +171,7 @@ describe("raw error detail is debug-only for explained failures", () => {
   it("classifies auth and network errors", () => {
     expect(diagnostics.isAuthError(Object.assign(new Error("x"), { code: 403 }))).toBe(true);
     expect(diagnostics.isAuthError(Object.assign(new Error("x"), { code: 404 }))).toBe(false);
-    expect(diagnostics.isNetworkError(new Error("getaddrinfo ENOTFOUND api.morseai.dev"))).toBe(
+    expect(diagnostics.isNetworkError(new Error("getaddrinfo ENOTFOUND api.amundai.com"))).toBe(
       true,
     );
     expect(
@@ -186,7 +186,7 @@ describe("raw error detail is debug-only for explained failures", () => {
 
   it("classifies the array forceFlush rejects with", () => {
     const auth = Object.assign(new Error("Unauthorized"), { code: 401 });
-    const dns = new Error("getaddrinfo ENOTFOUND api.morseai.dev");
+    const dns = new Error("getaddrinfo ENOTFOUND api.amundai.com");
     expect(diagnostics.isAuthError([auth])).toBe(true);
     expect(diagnostics.isNetworkError([dns])).toBe(true);
     expect(diagnostics.isAuthError([])).toBe(false);
@@ -197,7 +197,7 @@ describe("raw error detail is debug-only for explained failures", () => {
 describe("JSON transport", () => {
   it("401: one plain line, no raw internal error", async () => {
     const transport = new BatchTransport({
-      endpoint: "https://api.morseai.dev/api/v1/traces/batch",
+      endpoint: "https://api.amundai.com/api/v1/traces/batch",
       apiKey: "mhq_x", // pragma: allowlist secret
       flushIntervalSeconds: 100,
       maxBatchSize: 1,
@@ -208,20 +208,20 @@ describe("JSON transport", () => {
     await transport.shutdown();
     const lines = warnings(warnSpy);
     expect(lines).toContain(
-      "amund: Amund rejected the API key (401): 1 trace(s) dropped. Check AMUND_API_KEY (or MORSE_API_KEY) or get a new key in Settings → API keys.",
+      "amund: Amund rejected the API key (401): 1 trace(s) dropped. Check AMUND_API_KEY or get a new key in Settings → API keys.",
     );
     expect(lines.some((l) => l.includes("amund internal error"))).toBe(false);
   });
 
   it("offline: retrying line, then unreachable line, no raw internal error", async () => {
     const transport = new BatchTransport({
-      endpoint: "https://api.morseai.dev/api/v1/traces/batch",
+      endpoint: "https://api.amundai.com/api/v1/traces/batch",
       apiKey: "mhq_x", // pragma: allowlist secret
       flushIntervalSeconds: 100,
       maxBatchSize: 1,
       flushTimeoutMs: 30_000,
       fetchImpl: vi.fn(async () => {
-        throw new Error("getaddrinfo ENOTFOUND api.morseai.dev");
+        throw new Error("getaddrinfo ENOTFOUND api.amundai.com");
       }) as unknown as typeof fetch,
     });
     transport.track({ traces: [{ trace: { trace_id: "t1" }, spans: [] }] });
@@ -229,10 +229,10 @@ describe("JSON transport", () => {
     await transport.shutdown();
     const lines = warnings(warnSpy);
     expect(lines.filter((l) => l.includes("retrying"))).toEqual([
-      "amund: Amund unreachable (api.morseai.dev), retrying…",
+      "amund: Amund unreachable (api.amundai.com), retrying…",
     ]);
     expect(lines).toContain(
-      "amund: Amund unreachable (api.morseai.dev): 1 trace(s) dropped after retries. Traces are not buffered across outages.",
+      "amund: Amund unreachable (api.amundai.com): 1 trace(s) dropped after retries. Traces are not buffered across outages.",
     );
     expect(lines.some((l) => l.includes("amund internal error"))).toBe(false);
   }, 20_000);

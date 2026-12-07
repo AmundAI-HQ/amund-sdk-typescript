@@ -5,7 +5,7 @@
  * `{ rank, id, content (<= 2KB), score, source }` (plus `truncated: true` when
  * the content was cut). At most {@link MAX_DOCUMENTS} chunks are reported. The
  * field is additive — legacy keys stay on the span. Mirrors the Python SDK's
- * `morse_ai.adapters._retrieval.build_documents`.
+ * `amund.adapters._retrieval.build_documents`.
  */
 
 export const MAX_DOCUMENTS = 10;

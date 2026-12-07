@@ -7,7 +7,7 @@
  * this span made two agent spans for one agent. With agent identity v2 the
  * trace root IS the agent: the run's model lands on the root span, an explicit
  * `defaultAgentName` is adopted as the framework root (so `run("app")` becomes
- * the `morse.app` label instead of a parent agent), and LLM / tool / sub-agent
+ * the `amund.app` label instead of a parent agent), and LLM / tool / sub-agent
  * spans parent straight to the root. `AMUND_AGENT_IDENTITY=legacy` keeps the
  * old extra span.
  */

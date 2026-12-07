@@ -70,7 +70,7 @@ export interface WrapClaudeAgentQueryOptions {
   toolOutputMaxBytes?: number;
 }
 
-const WRAPPED = Symbol.for("morse.claudeAgentQuery.wrapped");
+const WRAPPED = Symbol.for("amund.claudeAgentQuery.wrapped");
 
 /** True if `fn` is already a traced query — wrapping twice would double-count spans. */
 export function isClaudeAgentQueryWrapped(fn: unknown): boolean {

@@ -13,7 +13,7 @@ import { join } from "node:path";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { _resetAttributionWarningsForTesting } from "../src/_internal/attribution";
 import { buildRedactionConfig } from "../src/_internal/redaction";
 import { getEngine } from "../src/_internal/otel-provider";
@@ -37,10 +37,10 @@ import type { BatchTransport } from "../src/_internal/transport";
 const UNREACHABLE_ENDPOINT = "http://127.0.0.1:1/api/v1/traces/batch";
 
 const ENV_KEYS = [
-  "MORSE_API_KEY",
-  "MORSE_ENDPOINT",
-  "MORSE_DISABLED",
-  "MORSE_LEGACY_TRANSPORT",
+  "AMUND_API_KEY",
+  "AMUND_ENDPOINT",
+  "AMUND_DISABLED",
+  "AMUND_LEGACY_TRANSPORT",
   "OTEL_RESOURCE_ATTRIBUTES",
   ...GIT_REVISION_ENV_VARS,
 ];
@@ -53,7 +53,7 @@ beforeEach(() => {
     savedEnv[k] = process.env[k];
     delete process.env[k];
   }
-  morse._resetForTesting();
+  amund._resetForTesting();
   _resetDeploymentIdentityForTesting();
   _resetAttributionWarningsForTesting();
   // Never let a developer's real checkout leak a revision into assertions.
@@ -65,7 +65,7 @@ afterEach(() => {
     if (savedEnv[k] === undefined) delete process.env[k];
     else process.env[k] = savedEnv[k];
   }
-  morse._resetForTesting();
+  amund._resetForTesting();
   _resetDeploymentIdentityForTesting();
   getEngine().resetForTesting();
   vi.restoreAllMocks();
@@ -84,13 +84,13 @@ function lastTrace(): {
   spans: Array<Record<string, unknown>>;
   resource?: Record<string, unknown>;
 } {
-  const t = morse._getLastTraceForTesting();
+  const t = amund._getLastTraceForTesting();
   expect(t).not.toBeNull();
   return t as unknown as ReturnType<typeof lastTrace>;
 }
 
 function initSdk(opts: { agentVersion?: string } = {}): void {
-  morse.init({ apiKey: "av_x", endpoint: UNREACHABLE_ENDPOINT, ...opts }); // pragma: allowlist secret
+  amund.init({ apiKey: "av_x", endpoint: UNREACHABLE_ENDPOINT, ...opts }); // pragma: allowlist secret
 }
 
 /* -------------------------------------------------------------------------- */
@@ -101,9 +101,9 @@ describe("linkRecord()", () => {
   // @spec: ATTR-01
   it("accumulates keys on the active trace and lower-cases the type", async () => {
     initSdk();
-    await morse.runTraced({ agentName: "a" }, async () => {
-      morse.linkRecord("Zendesk_Ticket", "4812");
-      morse.linkRecord("github_pr", 1123);
+    await amund.runTraced({ agentName: "a" }, async () => {
+      amund.linkRecord("Zendesk_Ticket", "4812");
+      amund.linkRecord("github_pr", 1123);
       return null;
     });
     expect(lastTrace().trace.record_keys).toEqual({ zendesk_ticket: "4812", github_pr: "1123" });
@@ -112,9 +112,9 @@ describe("linkRecord()", () => {
   // @spec: ATTR-01
   it("trims the value and replaces a repeated type instead of duplicating it", async () => {
     initSdk();
-    await morse.runTraced({ agentName: "a" }, async () => {
-      morse.linkRecord("order", "  A-1  ");
-      morse.linkRecord("order", "A-2");
+    await amund.runTraced({ agentName: "a" }, async () => {
+      amund.linkRecord("order", "  A-1  ");
+      amund.linkRecord("order", "A-2");
       return null;
     });
     expect(lastTrace().trace.record_keys).toEqual({ order: "A-2" });
@@ -129,19 +129,19 @@ describe("linkRecord()", () => {
         throw new Error("customer toString must never run");
       },
     };
-    await morse.runTraced({ agentName: "a" }, async () => {
+    await amund.runTraced({ agentName: "a" }, async () => {
       expect(() => {
-        morse.linkRecord("bad key!", "x"); // space and bang
-        morse.linkRecord("-leading-dash", "x");
-        morse.linkRecord("a".repeat(65), "x"); // 65 chars
-        morse.linkRecord("ok_empty", "   "); // empty after trim
-        morse.linkRecord("too_long", "v".repeat(257));
-        morse.linkRecord("nan", Number.NaN);
-        morse.linkRecord("obj", hostile as unknown as string);
-        morse.linkRecord(undefined as unknown as string, "x");
-        morse.linkRecord("kept", "yes");
-        morse.linkRecord("edge_256", "v".repeat(256));
-        morse.linkRecord("a".repeat(64), "edge_type_64");
+        amund.linkRecord("bad key!", "x"); // space and bang
+        amund.linkRecord("-leading-dash", "x");
+        amund.linkRecord("a".repeat(65), "x"); // 65 chars
+        amund.linkRecord("ok_empty", "   "); // empty after trim
+        amund.linkRecord("too_long", "v".repeat(257));
+        amund.linkRecord("nan", Number.NaN);
+        amund.linkRecord("obj", hostile as unknown as string);
+        amund.linkRecord(undefined as unknown as string, "x");
+        amund.linkRecord("kept", "yes");
+        amund.linkRecord("edge_256", "v".repeat(256));
+        amund.linkRecord("a".repeat(64), "edge_type_64");
       }).not.toThrow();
       return null;
     });
@@ -158,9 +158,9 @@ describe("linkRecord()", () => {
   it("keeps at most 20 keys per trace but still lets an existing type be updated", async () => {
     initSdk();
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    await morse.runTraced({ agentName: "a" }, async () => {
-      for (let i = 0; i < 25; i++) morse.linkRecord(`k${i}`, i);
-      morse.linkRecord("k0", "updated"); // existing type: allowed at the cap
+    await amund.runTraced({ agentName: "a" }, async () => {
+      for (let i = 0; i < 25; i++) amund.linkRecord(`k${i}`, i);
+      amund.linkRecord("k0", "updated"); // existing type: allowed at the cap
       return null;
     });
     const keys = lastTrace().trace.record_keys!;
@@ -173,18 +173,18 @@ describe("linkRecord()", () => {
   // @spec: ATTR-01
   it("is a silent no-op outside a trace", () => {
     initSdk();
-    expect(() => morse.linkRecord("order", "A-1")).not.toThrow();
-    expect(morse._getActiveTraceStateForTesting()).toBeNull();
+    expect(() => amund.linkRecord("order", "A-1")).not.toThrow();
+    expect(amund._getActiveTraceStateForTesting()).toBeNull();
   });
 
   // @spec: ATTR-01
   it("seeds from RunOptions.recordKeys and merges with later linkRecord calls", async () => {
     initSdk();
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    await morse.runTraced(
+    await amund.runTraced(
       { agentName: "a", recordKeys: { Order: "A-1", "bad key": "x", num: 7 } },
       async () => {
-        morse.linkRecord("zendesk_ticket", "4812");
+        amund.linkRecord("zendesk_ticket", "4812");
         return null;
       },
     );
@@ -199,7 +199,7 @@ describe("linkRecord()", () => {
   it("tolerates a non-object recordKeys from untyped callers", async () => {
     initSdk();
     await expect(
-      morse.runTraced(
+      amund.runTraced(
         { agentName: "a", recordKeys: "nope" as unknown as Record<string, string> },
         async () => "ok",
       ),
@@ -210,7 +210,7 @@ describe("linkRecord()", () => {
   // @spec: ATTR-01
   it("omits record_keys from the wire when none were set", async () => {
     initSdk();
-    await morse.runTraced({ agentName: "a" }, async () => null);
+    await amund.runTraced({ agentName: "a" }, async () => null);
     expect("record_keys" in lastTrace().trace).toBe(false);
   });
 });
@@ -223,28 +223,28 @@ describe("agent version", () => {
   // @spec: ATTR-04
   it("uses the init() default when the run does not override it", async () => {
     initSdk({ agentVersion: "2026.10.1" });
-    await morse.runTraced({ agentName: "a" }, async () => null);
+    await amund.runTraced({ agentName: "a" }, async () => null);
     expect(lastTrace().trace.agent_version).toBe("2026.10.1");
   });
 
   // @spec: ATTR-04
   it("lets RunOptions.agentVersion override the init() default", async () => {
     initSdk({ agentVersion: "2026.10.1" });
-    await morse.runTraced({ agentName: "a", agentVersion: "canary" }, async () => null);
+    await amund.runTraced({ agentName: "a", agentVersion: "canary" }, async () => null);
     expect(lastTrace().trace.agent_version).toBe("canary");
   });
 
   // @spec: ATTR-04
   it("falls back to the init() default when the per-run value is blank", async () => {
     initSdk({ agentVersion: "base" });
-    await morse.runTraced({ agentName: "a", agentVersion: "   " }, async () => null);
+    await amund.runTraced({ agentName: "a", agentVersion: "   " }, async () => null);
     expect(lastTrace().trace.agent_version).toBe("base");
   });
 
   // @spec: ATTR-04
   it("truncates to 128 characters and trims", async () => {
     initSdk();
-    await morse.runTraced(
+    await amund.runTraced(
       { agentName: "a", agentVersion: `  ${"v".repeat(200)}` },
       async () => null,
     );
@@ -254,7 +254,7 @@ describe("agent version", () => {
   // @spec: ATTR-04
   it("is absent from the wire when never declared", async () => {
     initSdk();
-    await morse.runTraced({ agentName: "a" }, async () => null);
+    await amund.runTraced({ agentName: "a" }, async () => null);
     expect("agent_version" in lastTrace().trace).toBe(false);
   });
 });
@@ -267,8 +267,8 @@ describe("setPrompt()", () => {
   // @spec: ATTR-04
   it("records a name-only reference at trace level (no span id)", async () => {
     initSdk();
-    await morse.runTraced({ agentName: "a" }, async () => {
-      morse.setPrompt("triage");
+    await amund.runTraced({ agentName: "a" }, async () => {
+      amund.setPrompt("triage");
       return null;
     });
     expect(lastTrace().trace.prompts).toEqual([{ name: "triage" }]);
@@ -277,8 +277,8 @@ describe("setPrompt()", () => {
   // @spec: ATTR-04
   it("records the version when it is an integer >= 1", async () => {
     initSdk();
-    await morse.runTraced({ agentName: "a" }, async () => {
-      morse.setPrompt("triage", 7);
+    await amund.runTraced({ agentName: "a" }, async () => {
+      amund.setPrompt("triage", 7);
       return null;
     });
     expect(lastTrace().trace.prompts).toEqual([{ name: "triage", version: 7 }]);
@@ -287,11 +287,11 @@ describe("setPrompt()", () => {
   // @spec: ATTR-04
   it("drops a non-integer or non-positive version but keeps the name", async () => {
     initSdk();
-    await morse.runTraced({ agentName: "a" }, async () => {
-      morse.setPrompt("p1", 0);
-      morse.setPrompt("p2", 1.5);
-      morse.setPrompt("p3", -2);
-      morse.setPrompt("p4", "latest");
+    await amund.runTraced({ agentName: "a" }, async () => {
+      amund.setPrompt("p1", 0);
+      amund.setPrompt("p2", 1.5);
+      amund.setPrompt("p3", -2);
+      amund.setPrompt("p4", "latest");
       return null;
     });
     expect(lastTrace().trace.prompts).toEqual([
@@ -306,10 +306,10 @@ describe("setPrompt()", () => {
   it("reads a whole-number string version instead of dropping it", async () => {
     initSdk();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    await morse.runTraced({ agentName: "a" }, async () => {
-      morse.setPrompt("p1", "3");
-      morse.setPrompt("p2", "v12");
-      morse.setPrompt("p3", "2026-10-01");
+    await amund.runTraced({ agentName: "a" }, async () => {
+      amund.setPrompt("p1", "3");
+      amund.setPrompt("p2", "v12");
+      amund.setPrompt("p3", "2026-10-01");
       return null;
     });
     expect(lastTrace().trace.prompts).toEqual([
@@ -326,10 +326,10 @@ describe("setPrompt()", () => {
   it("pins the reference to the current span when called inside one", async () => {
     initSdk();
     let innerSpanId = "";
-    await morse.runTraced({ agentName: "a" }, async () => {
-      await morse.spanAsync({ name: "classify", type: "llm" }, async (h) => {
+    await amund.runTraced({ agentName: "a" }, async () => {
+      await amund.spanAsync({ name: "classify", type: "llm" }, async (h) => {
         innerSpanId = h!.span.span_id;
-        morse.setPrompt("classifier", 3);
+        amund.setPrompt("classifier", 3);
         return null;
       });
       return null;
@@ -344,12 +344,12 @@ describe("setPrompt()", () => {
   it("ignores an empty or non-string name, truncates a long one, and never throws", async () => {
     initSdk();
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    await morse.runTraced({ agentName: "a" }, async () => {
+    await amund.runTraced({ agentName: "a" }, async () => {
       expect(() => {
-        morse.setPrompt("");
-        morse.setPrompt("   ");
-        morse.setPrompt(undefined as unknown as string);
-        morse.setPrompt("n".repeat(300));
+        amund.setPrompt("");
+        amund.setPrompt("   ");
+        amund.setPrompt(undefined as unknown as string);
+        amund.setPrompt("n".repeat(300));
       }).not.toThrow();
       return null;
     });
@@ -360,10 +360,10 @@ describe("setPrompt()", () => {
   it("de-duplicates identical references and caps a trace at 20", async () => {
     initSdk();
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    await morse.runTraced({ agentName: "a" }, async () => {
-      morse.setPrompt("same", 1);
-      morse.setPrompt("same", 1);
-      for (let i = 0; i < 30; i++) morse.setPrompt(`p${i}`);
+    await amund.runTraced({ agentName: "a" }, async () => {
+      amund.setPrompt("same", 1);
+      amund.setPrompt("same", 1);
+      for (let i = 0; i < 30; i++) amund.setPrompt(`p${i}`);
       return null;
     });
     const prompts = lastTrace().trace.prompts!;
@@ -374,7 +374,7 @@ describe("setPrompt()", () => {
   // @spec: ATTR-04
   it("is a silent no-op outside a trace", () => {
     initSdk();
-    expect(() => morse.setPrompt("triage", 1)).not.toThrow();
+    expect(() => amund.setPrompt("triage", 1)).not.toThrow();
   });
 });
 
@@ -385,11 +385,11 @@ describe("setPrompt()", () => {
 describe("JSON wire shape", () => {
   // @spec: ATTR-01
   it("sends record_keys, agent_version and prompts on the trace through the legacy transport", async () => {
-    process.env.MORSE_LEGACY_TRANSPORT = "1";
-    process.env.MORSE_GIT_REVISION = "abc123";
+    process.env.AMUND_LEGACY_TRANSPORT = "1";
+    process.env.AMUND_GIT_REVISION = "abc123";
     process.env.OTEL_RESOURCE_ATTRIBUTES = "service.version=2.4.1";
     const events: unknown[] = [];
-    morse._setTransportFactoryForTesting(
+    amund._setTransportFactoryForTesting(
       () =>
         ({
           track(e: unknown) {
@@ -401,9 +401,9 @@ describe("JSON wire shape", () => {
         }) as unknown as BatchTransport,
     );
     initSdk({ agentVersion: "v9" });
-    await morse.runTraced({ agentName: "wire", recordKeys: { order: "A-1" } }, async () => {
-      morse.linkRecord("zendesk_ticket", "4812");
-      morse.setPrompt("triage", 7);
+    await amund.runTraced({ agentName: "wire", recordKeys: { order: "A-1" } }, async () => {
+      amund.linkRecord("zendesk_ticket", "4812");
+      amund.setPrompt("triage", 7);
       return null;
     });
 
@@ -421,7 +421,7 @@ describe("JSON wire shape", () => {
   // @spec: ATTR-06
   it("omits the resource entirely when nothing is detected and no framework or source is set", async () => {
     initSdk();
-    await morse.runTraced({ agentName: "plain" }, async () => null);
+    await amund.runTraced({ agentName: "plain" }, async () => null);
     expect(lastTrace().resource).toBeUndefined();
   });
 });
@@ -465,7 +465,7 @@ describe("OTLP wire shape", () => {
   it("puts record keys and agent version on the root span only", async () => {
     const engine = configureRecorder();
     runSync({ agentName: "otlp-root", recordKeys: { Order: "A-1" }, agentVersion: "v3" }, () => {
-      morse.linkRecord("github_pr", 1123);
+      amund.linkRecord("github_pr", 1123);
       spanSync({ name: "child", type: "tool" }, () => undefined);
     });
     const traceId = lastTrace().trace.trace_id;
@@ -485,12 +485,12 @@ describe("OTLP wire shape", () => {
   it("puts a prompt reference on the span setPrompt ran in, and trace-level ones on the root", async () => {
     const engine = configureRecorder();
     runSync({ agentName: "otlp-prompts" }, () => {
-      morse.setPrompt("router", 2); // top level -> root
+      amund.setPrompt("router", 2); // top level -> root
       spanSync({ name: "classify", type: "llm" }, () => {
-        morse.setPrompt("classifier", 5);
+        amund.setPrompt("classifier", 5);
       });
       spanSync({ name: "summarize", type: "llm" }, () => {
-        morse.setPrompt("summarizer"); // no version
+        amund.setPrompt("summarizer"); // no version
       });
     });
     const spans = await exported(engine, lastTrace().trace.trace_id);
@@ -508,8 +508,8 @@ describe("OTLP wire shape", () => {
     const engine = configureRecorder();
     runSync({ agentName: "otlp-shared" }, () => {
       spanSync({ name: "multi", type: "llm" }, () => {
-        morse.setPrompt("first", 1);
-        morse.setPrompt("second", 2);
+        amund.setPrompt("first", 1);
+        amund.setPrompt("second", 2);
       });
     });
     const trace = lastTrace().trace;
@@ -525,8 +525,8 @@ describe("OTLP wire shape", () => {
     const engine = configureRecorder();
     runSync({ agentName: "otlp-orphan" }, () => {
       // startSpan without end(): the span is never recorded, its ref must not vanish.
-      morse.startSpan({ name: "leaked", type: "llm" });
-      morse.setPrompt("orphaned", 4);
+      amund.startSpan({ name: "leaked", type: "llm" });
+      amund.setPrompt("orphaned", 4);
     });
     const spans = await exported(engine, lastTrace().trace.trace_id);
     expect(spans.get("otlp-orphan")!.attributes["amund.prompt.name"]).toBe("orphaned");
@@ -565,7 +565,6 @@ describe("git revision detection", () => {
   it("honours the documented env precedence, first match wins", () => {
     expect([...GIT_REVISION_ENV_VARS]).toEqual([
       "AMUND_GIT_REVISION",
-      "MORSE_GIT_REVISION",
       "GITHUB_SHA",
       "CI_COMMIT_SHA",
       "RAILWAY_GIT_COMMIT_SHA",
@@ -583,8 +582,8 @@ describe("git revision detection", () => {
   });
 
   // @spec: ATTR-06
-  it("accepts MORSE_GIT_REVISION alone (a Docker build with no git binary)", () => {
-    process.env.MORSE_GIT_REVISION = "abc123";
+  it("accepts AMUND_GIT_REVISION alone (a Docker build with no git binary)", () => {
+    process.env.AMUND_GIT_REVISION = "abc123";
     expect(detectDeploymentIdentity().gitRevision).toBe("abc123");
     expect(getGitRevision()).toBe("abc123");
   });
@@ -597,7 +596,7 @@ describe("git revision detection", () => {
 
   // @spec: ATTR-06
   it("skips blank env values, trims, and truncates to 40 characters like the server", () => {
-    process.env.MORSE_GIT_REVISION = "   ";
+    process.env.AMUND_GIT_REVISION = "   ";
     process.env.GITHUB_SHA = `  ${"f".repeat(64)}  `;
     expect(detectDeploymentIdentity().gitRevision).toBe("f".repeat(40));
   });
@@ -683,10 +682,10 @@ describe("git revision detection", () => {
 
   // @spec: ATTR-06
   it("init() wires the detected revision and service version onto the JSON resource", async () => {
-    process.env.MORSE_GIT_REVISION = "deadbeef";
+    process.env.AMUND_GIT_REVISION = "deadbeef";
     process.env.OTEL_RESOURCE_ATTRIBUTES = "deployment.environment=prod,service.version=2.4.1";
     initSdk();
-    await morse.runTraced({ agentName: "a" }, async () => null);
+    await amund.runTraced({ agentName: "a" }, async () => null);
     expect(lastTrace().resource).toEqual({
       "git.revision": "deadbeef",
       "service.version": "2.4.1",
@@ -742,7 +741,7 @@ describe("module-level state hygiene", () => {
     setAgentVersionDefault("stale");
     _resetTracing();
     initSdk();
-    await morse.runTraced({ agentName: "a" }, async () => null);
+    await amund.runTraced({ agentName: "a" }, async () => null);
     expect("agent_version" in lastTrace().trace).toBe(false);
   });
 });

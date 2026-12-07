@@ -291,7 +291,7 @@ export class BullMqInstrumentation extends InstrumentationBase<InstrumentationCo
   private undo: (() => void) | null = null;
 
   constructor(config: InstrumentationConfig = {}) {
-    super("@morsehq/instrumentation-bullmq", "0.1.0", config);
+    super("@amundai/instrumentation-bullmq", "0.1.0", config);
   }
 
   protected init(): InstrumentationNodeModuleDefinition[] {
@@ -317,7 +317,7 @@ export class SqsInstrumentation extends InstrumentationBase<InstrumentationConfi
   private undo: (() => void) | null = null;
 
   constructor(config: InstrumentationConfig = {}) {
-    super("@morsehq/instrumentation-sqs", "0.1.0", config);
+    super("@amundai/instrumentation-sqs", "0.1.0", config);
   }
 
   protected init(): InstrumentationNodeModuleDefinition[] {

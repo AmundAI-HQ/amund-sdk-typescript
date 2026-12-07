@@ -1,8 +1,8 @@
 /**
- * Unit tests for `MorseTraceProcessor`.
+ * Unit tests for `AmundTraceProcessor`.
  *
  * Drives the processor with mock OpenAI Agents SDK span objects inside a
- * `runAsync` trace and asserts the emitted Morse spans match. No
+ * `runAsync` trace and asserts the emitted Amund spans match. No
  * dependency on `@openai/agents` itself — the processor's input is a
  * structural type so we can construct spans directly in TS.
  */
@@ -10,7 +10,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
-  MorseTraceProcessor,
+  AmundTraceProcessor,
   type OpenAISpanLike,
 } from "../../../src/openai-agents/trace-processor";
 import { _resetForTesting, getLastTrace, runAsync } from "../../../src/_internal/tracing";
@@ -61,9 +61,9 @@ beforeEach(() => {
   _resetForTesting();
 });
 
-describe("MorseTraceProcessor — basic span translation", () => {
-  it("translates an `agent` span into a type=agent Morse span", async () => {
-    const p = new MorseTraceProcessor();
+describe("AmundTraceProcessor — basic span translation", () => {
+  it("translates an `agent` span into a type=agent Amund span", async () => {
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const s = span("oa_1", "agent", "triage_agent");
       p.onSpanStart(s);
@@ -76,8 +76,8 @@ describe("MorseTraceProcessor — basic span translation", () => {
     expect(spans[0]!.metadata?.adapter).toBe("openai-agents");
   });
 
-  it("translates a `response` span into a type=llm Morse span with model + usage", async () => {
-    const p = new MorseTraceProcessor();
+  it("translates a `response` span into a type=llm Amund span with model + usage", async () => {
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const s = span("oa_2", "response", "completion", {
         model: "gpt-4o-mini",
@@ -96,7 +96,7 @@ describe("MorseTraceProcessor — basic span translation", () => {
   });
 
   it("translates a `generation` span the same way as `response`", async () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const s = span("oa_3", "generation", "gen", {
         model: "gpt-4o",
@@ -113,8 +113,8 @@ describe("MorseTraceProcessor — basic span translation", () => {
     expect(llm!.total_tokens).toBe(45); // computed from prompt+completion
   });
 
-  it("translates a `function` span into a type=tool Morse span", async () => {
-    const p = new MorseTraceProcessor();
+  it("translates a `function` span into a type=tool Amund span", async () => {
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const s = span("oa_4", "function", "get_weather", {
         input: { city: "SF" },
@@ -131,7 +131,7 @@ describe("MorseTraceProcessor — basic span translation", () => {
   });
 
   it("translates a `handoff` span into a subagent.spawn-shaped (type=agent) span", async () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const s = span("oa_5", "handoff", undefined, {
         from_agent: "triage",
@@ -151,7 +151,7 @@ describe("MorseTraceProcessor — basic span translation", () => {
   });
 
   it("translates a `guardrail` span (passed) into a type=tool with tool_kind=guardrail", async () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const s = span("oa_6", "guardrail", "pii_filter", { passed: true });
       p.onSpanStart(s);
@@ -168,7 +168,7 @@ describe("MorseTraceProcessor — basic span translation", () => {
   });
 
   it("translates a failed guardrail into a failed span with reason in metadata", async () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const s = span("oa_7", "guardrail", "pii_filter", {
         passed: false,
@@ -185,7 +185,7 @@ describe("MorseTraceProcessor — basic span translation", () => {
   });
 
   it("translates `mcp_list_tools` into a type=tool span", async () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const s = span("oa_8", "mcp_list_tools", "my_mcp");
       p.onSpanStart(s);
@@ -197,7 +197,7 @@ describe("MorseTraceProcessor — basic span translation", () => {
   });
 
   it("translates `custom` spans into a generic tool span (no semantic guess)", async () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const s = span("oa_9", "custom", "user_op");
       p.onSpanStart(s);
@@ -209,13 +209,13 @@ describe("MorseTraceProcessor — basic span translation", () => {
   });
 });
 
-describe("MorseTraceProcessor — enrichFromRunResult (MHQ-787)", () => {
+describe("AmundTraceProcessor — enrichFromRunResult (MHQ-787)", () => {
   // The real SDK's Responses-API path (the default) produces `'response'`
   // spans with a `response_id` but NO `model`/`usage` on the span itself —
   // that data only exists on `Runner.run()`'s resolved result. Model/usage
   // must arrive via `enrichFromRunResult`, not `onSpanEnd`.
   it("a `response` span with no model/usage of its own gets enriched from the run result", async () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const s = span("resp_1", "response", undefined, { response_id: "resp_abc" });
       p.onSpanStart(s);
@@ -238,7 +238,7 @@ describe("MorseTraceProcessor — enrichFromRunResult (MHQ-787)", () => {
   });
 
   it("enrichFromRunResult does not override a model the span already has", async () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const s = span("resp_2", "response", undefined, {
         response_id: "resp_def",
@@ -257,7 +257,7 @@ describe("MorseTraceProcessor — enrichFromRunResult (MHQ-787)", () => {
   });
 
   it("enrichFromRunResult ignores entries with no matching response_id", async () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const s = span("resp_3", "response", undefined, { response_id: "resp_ghi" });
       p.onSpanStart(s);
@@ -275,9 +275,9 @@ describe("MorseTraceProcessor — enrichFromRunResult (MHQ-787)", () => {
   });
 });
 
-describe("MorseTraceProcessor — lifecycle + error handling", () => {
+describe("AmundTraceProcessor — lifecycle + error handling", () => {
   it("onSpanEnd with no preceding onSpanStart is a silent no-op", async () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       // Skip start; only fire end.
       p.onSpanEnd(span("oa_orphan", "agent", "ghost"));
@@ -287,7 +287,7 @@ describe("MorseTraceProcessor — lifecycle + error handling", () => {
   });
 
   it("onSpanStart with no spanId is skipped without throwing", async () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const s: OpenAISpanLike = { spanData: { type: "agent", name: "no-id" } };
       expect(() => p.onSpanStart(s)).not.toThrow();
@@ -297,7 +297,7 @@ describe("MorseTraceProcessor — lifecycle + error handling", () => {
   });
 
   it("processor outside any active trace returns null handles (no spans emitted, no throw)", () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     expect(() => {
       const s = span("oa_no_trace", "agent", "x");
       p.onSpanStart(s);
@@ -306,7 +306,7 @@ describe("MorseTraceProcessor — lifecycle + error handling", () => {
   });
 
   it("shutdown closes any still-open spans as failed", async () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       p.onSpanStart(span("oa_open", "function", "stuck"));
       await p.shutdown();
@@ -319,15 +319,15 @@ describe("MorseTraceProcessor — lifecycle + error handling", () => {
   });
 
   it("onTraceStart / onTraceEnd are no-ops (handled by wrapRunner)", () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     expect(() => p.onTraceStart({ traceId: "x", name: "y" })).not.toThrow();
     expect(() => p.onTraceEnd({ traceId: "x", name: "y" })).not.toThrow();
   });
 });
 
-describe("MorseTraceProcessor — multi-span sequences (realistic)", () => {
+describe("AmundTraceProcessor — multi-span sequences (realistic)", () => {
   it("nested agent → response → function → handoff produces one span per OpenAI span", async () => {
-    const p = new MorseTraceProcessor();
+    const p = new AmundTraceProcessor();
     await runAsync({ agentName: "t" }, async () => {
       const a = span("a", "agent", "triage");
       const r = span("r", "response", undefined, {
@@ -357,8 +357,8 @@ describe("MorseTraceProcessor — multi-span sequences (realistic)", () => {
 // AID-09: this suite pins the pre-0.7 (0.6.0) naming (chains as `agent` spans). The default
 // shape is covered in tests/agent-identity-*.test.ts.
 beforeAll(() => {
-  process.env.MORSE_AGENT_IDENTITY = "legacy";
+  process.env.AMUND_AGENT_IDENTITY = "legacy";
 });
 afterAll(() => {
-  delete process.env.MORSE_AGENT_IDENTITY;
+  delete process.env.AMUND_AGENT_IDENTITY;
 });

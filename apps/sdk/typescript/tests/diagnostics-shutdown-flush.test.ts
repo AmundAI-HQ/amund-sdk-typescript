@@ -17,13 +17,13 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { report, _resetForTesting as resetDiagnostics } from "../src/_internal/diagnostics";
 
 beforeEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
   resetDiagnostics();
-  for (const k of ["MORSE_API_KEY", "MORSE_ENDPOINT", "MORSE_DISABLED"]) delete process.env[k];
+  for (const k of ["AMUND_API_KEY", "AMUND_ENDPOINT", "AMUND_DISABLED"]) delete process.env[k];
 });
 
 describe("MHQ-927 — shutdown() drains diagnostics", () => {
@@ -31,7 +31,7 @@ describe("MHQ-927 — shutdown() drains diagnostics", () => {
     const spy = vi.fn(async () => new Response('{"accepted":1,"dropped":0}', { status: 200 }));
     vi.stubGlobal("fetch", spy);
 
-    morse.init({ apiKey: "av_test", endpoint: "https://api.example.test" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_test", endpoint: "https://api.example.test" }); // pragma: allowlist secret
     try {
       throw new Error("internal boom");
     } catch (e) {
@@ -40,7 +40,7 @@ describe("MHQ-927 — shutdown() drains diagnostics", () => {
 
     // No wait: FLUSH_INTERVAL_MS is 5000, so anything sent here came from
     // shutdown() and not from the timer.
-    await morse.shutdown();
+    await amund.shutdown();
 
     expect(spy).toHaveBeenCalled();
     // `vi.fn(async () => ...)` types its call tuple as zero-arg, so index the
@@ -52,7 +52,7 @@ describe("MHQ-927 — shutdown() drains diagnostics", () => {
   it("shutdown() is still safe when nothing was reported", async () => {
     const spy = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", spy);
-    morse.init({ apiKey: "av_test", endpoint: "https://api.example.test" }); // pragma: allowlist secret
-    await expect(morse.shutdown()).resolves.toBeUndefined();
+    amund.init({ apiKey: "av_test", endpoint: "https://api.example.test" }); // pragma: allowlist secret
+    await expect(amund.shutdown()).resolves.toBeUndefined();
   });
 });

@@ -99,18 +99,18 @@ describe("wrapClaudeAgentSDK — surface", () => {
 /* ------------------------------------------------------------------------ */
 
 describe("wrapClaudeAgentSDK — outer agent span", () => {
-  // These pin the legacy shape (MORSE_AGENT_IDENTITY=legacy): an extra
+  // These pin the legacy shape (AMUND_AGENT_IDENTITY=legacy): an extra
   // `anthropic-agent-sdk.agent` span under the trace root. The default (agent
   // identity v2, MHQ-1416) records the root as the only agent span; see
   // "identity v2" below.
   let savedIdentity: string | undefined;
   beforeEach(() => {
-    savedIdentity = process.env.MORSE_AGENT_IDENTITY;
-    process.env.MORSE_AGENT_IDENTITY = "legacy";
+    savedIdentity = process.env.AMUND_AGENT_IDENTITY;
+    process.env.AMUND_AGENT_IDENTITY = "legacy";
   });
   afterEach(() => {
-    if (savedIdentity === undefined) delete process.env.MORSE_AGENT_IDENTITY;
-    else process.env.MORSE_AGENT_IDENTITY = savedIdentity;
+    if (savedIdentity === undefined) delete process.env.AMUND_AGENT_IDENTITY;
+    else process.env.AMUND_AGENT_IDENTITY = savedIdentity;
   });
 
   it("opens exactly one `type=agent` span tagged with the adapter + default agent_name", async () => {
@@ -193,18 +193,18 @@ describe("wrapClaudeAgentSDK — event forwarding", () => {
 /* ------------------------------------------------------------------------ */
 
 describe("wrapClaudeAgentSDK — errors", () => {
-  // These pin the legacy shape (MORSE_AGENT_IDENTITY=legacy): an extra
+  // These pin the legacy shape (AMUND_AGENT_IDENTITY=legacy): an extra
   // `anthropic-agent-sdk.agent` span under the trace root. The default (agent
   // identity v2, MHQ-1416) records the root as the only agent span; see
   // "identity v2" below.
   let savedIdentity: string | undefined;
   beforeEach(() => {
-    savedIdentity = process.env.MORSE_AGENT_IDENTITY;
-    process.env.MORSE_AGENT_IDENTITY = "legacy";
+    savedIdentity = process.env.AMUND_AGENT_IDENTITY;
+    process.env.AMUND_AGENT_IDENTITY = "legacy";
   });
   afterEach(() => {
-    if (savedIdentity === undefined) delete process.env.MORSE_AGENT_IDENTITY;
-    else process.env.MORSE_AGENT_IDENTITY = savedIdentity;
+    if (savedIdentity === undefined) delete process.env.AMUND_AGENT_IDENTITY;
+    else process.env.AMUND_AGENT_IDENTITY = savedIdentity;
   });
 
   it("rethrows mid-iteration errors and closes the agent span with `failed` status", async () => {
@@ -303,7 +303,7 @@ describe("wrapClaudeAgentSDK — identity v2 (MHQ-1416)", () => {
     // Before: the run's root agent plus an `anthropic-agent-sdk.agent` child.
     expect(agents).toHaveLength(1);
     expect(last?.trace.agent).toBe("research-agent");
-    expect((last?.trace.metadata as Record<string, unknown> | undefined)?.morse_app).toBe("my-app");
+    expect((last?.trace.metadata as Record<string, unknown> | undefined)?.amund_app).toBe("my-app");
   });
 
   it("a mid-iteration error still propagates and fails the trace root", async () => {

@@ -4,8 +4,8 @@
  * Amund ingest treats a real OTel `service.name` as the agent name, so the
  * SDK must never let an environment-derived `service.name`
  * (`OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`) reach the resource as
- * identity. The agent name travels as the root-span attribute `morse.agent`;
- * the process name is preserved as `morse.process.service_name`.
+ * identity. The agent name travels as the root-span attribute `amund.agent`;
+ * the process name is preserved as `amund.process.service_name`.
  *
  * Mirror of the Python SDK's resolver. Tiers, first non-empty wins:
  *   1. explicit name from customer code
@@ -71,7 +71,7 @@ export function isFrameworkNodeName(name: unknown): boolean {
 }
 
 /**
- * `AMUND_AGENT_IDENTITY=legacy` (or `MORSE_AGENT_IDENTITY=legacy`) restores
+ * `AMUND_AGENT_IDENTITY=legacy` restores
  * pre-0.7 (0.6.0) naming (AID-09). Read per call.
  */
 export function isLegacyIdentity(env: NodeJS.ProcessEnv = process.env): boolean {

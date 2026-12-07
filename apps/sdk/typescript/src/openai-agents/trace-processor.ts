@@ -89,7 +89,7 @@ export interface OpenAITraceLike {
   [k: string]: unknown;
 }
 
-export interface MorseTraceProcessorOptions {
+export interface AmundTraceProcessorOptions {
   toolInputMaxBytes?: number;
   toolOutputMaxBytes?: number;
 }
@@ -105,15 +105,15 @@ function safe<T>(fn: () => T): T | undefined {
 /**
  * Translate OpenAI Agents SDK spans into Amund spans.
  *
- * Pass to the SDK via `addTraceProcessor(new MorseTraceProcessor())`
+ * Pass to the SDK via `addTraceProcessor(new AmundTraceProcessor())`
  * (or via `wrapRunnerWithFullInstrumentation` which installs it for you).
  *
  * The processor is idempotent: registering the same instance twice is
  * harmless. Multiple instances can coexist (each will translate spans
  * independently — useful if you need to fan out to several backends).
  */
-export class MorseTraceProcessor {
-  private readonly options: MorseTraceProcessorOptions;
+export class AmundTraceProcessor {
+  private readonly options: AmundTraceProcessorOptions;
   private readonly openSpans = new Map<string, SpanHandle>();
   /**
    * MHQ-787: `'response'`-type spans (the SDK's default Responses-API path)
@@ -129,7 +129,7 @@ export class MorseTraceProcessor {
   /** AID-02: agents a handoff span already represents as sub-agents. */
   private readonly handoffTargets = new Set<string>();
 
-  constructor(options: MorseTraceProcessorOptions = {}) {
+  constructor(options: AmundTraceProcessorOptions = {}) {
     this.options = options;
   }
 
@@ -495,7 +495,7 @@ export interface AgentsModuleLike {
 }
 
 /**
- * Best-effort installation of an MorseTraceProcessor with the real
+ * Best-effort installation of an AmundTraceProcessor with the real
  * `@openai/agents` SDK. Returns true if installation succeeded.
  *
  * Loads the module via runtime-eval'd dynamic import so the SDK is a
@@ -506,10 +506,10 @@ export interface AgentsModuleLike {
  * appends to a list, so calling this twice will install two processors.
  * Production callers should call once at app bootstrap.
  */
-export async function installMorseTraceProcessor(
-  options?: MorseTraceProcessorOptions,
-): Promise<{ installed: boolean; processor: MorseTraceProcessor | null }> {
-  const processor = new MorseTraceProcessor(options);
+export async function installAmundTraceProcessor(
+  options?: AmundTraceProcessorOptions,
+): Promise<{ installed: boolean; processor: AmundTraceProcessor | null }> {
+  const processor = new AmundTraceProcessor(options);
   let mod: AgentsModuleLike | null = null;
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -540,7 +540,7 @@ function safeEnd(handle: SpanHandle, err?: unknown): void {
     }
   } catch (err) {
     /* never propagate */
-    reportSwallowed(err, "morse.openai_agents.trace_processor");
+    reportSwallowed(err, "amund.openai_agents.trace_processor");
   }
 }
 

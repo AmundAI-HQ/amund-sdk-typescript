@@ -1,6 +1,6 @@
-import { baseConfig } from "@morsehq/config-eslint";
+import { baseConfig } from "@amundai/config-eslint";
 import reactHooksPlugin from "eslint-plugin-react-hooks";
-import { a11yPlugins, a11yRules } from "@morsehq/config-eslint/next";
+import { a11yPlugins, a11yRules } from "@amundai/config-eslint/next";
 
 /**
  * Root ESLint config for monorepo
@@ -9,7 +9,7 @@ import { a11yPlugins, a11yRules } from "@morsehq/config-eslint/next";
  * lint-staged's pre-commit hook runs `eslint --fix` from the repo root
  * (see package.json), which resolves this root config instead of each app's
  * own eslint.config.js. Apps (e.g. apps/web via
- * @morsehq/config-eslint/next.js) enable react-hooks's recommended rules
+ * @amundai/config-eslint/next.js) enable react-hooks's recommended rules
  * and rely on `// eslint-disable-next-line react-hooks/exhaustive-deps` in a
  * handful of intentional cases. Registering just the plugin without the
  * rule made those directives "unused" (and `--fix` stripped them); mirroring

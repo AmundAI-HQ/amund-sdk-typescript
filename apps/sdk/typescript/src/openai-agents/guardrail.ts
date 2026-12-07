@@ -64,7 +64,7 @@ const _handleGuardrailEvent = (payload: RunnerEventLike): void => {
 
 const handleGuardrailEvent: (payload: RunnerEventLike) => void = absorbErrorsSync(
   _handleGuardrailEvent,
-  { fingerprint: "morse.openai-agents.guardrail.handle" },
+  { fingerprint: "amund.openai-agents.guardrail.handle" },
 ) as (payload: RunnerEventLike) => void;
 
 /* ------------------------------------------------------------------------ */

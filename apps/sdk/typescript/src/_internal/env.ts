@@ -7,15 +7,12 @@
  * auto-initializes on first use. This module centralises the env-var
  * contract so the rules stay in one place.
  *
- * Naming (Amund rebrand): every variable is read as `AMUND_<NAME>`
- * first and falls back to the pre-rebrand `MORSE_<NAME>`, so existing
- * deployments keep working unchanged. `AMUND_<NAME>` wins when both are set to
- * a non-empty value; an empty or whitespace-only `AMUND_<NAME>` counts as
- * unset and falls through to `MORSE_<NAME>`. Every reader in the SDK goes
- * through `readSdkEnv()` / `readSdkEnvFrom()` / `sdkEnvNames()` below.
+ * Naming: every variable is `AMUND_<NAME>`. Since 0.10.0 there is no fallback
+ * to any other prefix. Every reader in the SDK goes through `readSdkEnv()` /
+ * `readSdkEnvFrom()` / `sdkEnvName()` below.
  *
- * Env vars (all optional unless noted; each also accepted as `MORSE_<NAME>`)
- * — must mirror the Python SDK's `_internal/env.py`:
+ * Env vars (all optional unless noted) — must mirror the Python SDK's
+ * `_internal/env.py`:
  *
  * - `AMUND_API_KEY`              — triggers auto-init when set; absent = SDK dormant
  * - `AMUND_ENDPOINT`             — override default ingestion URL
@@ -54,31 +51,22 @@
  * - `AMUND_GIT_REVISION`          — read in `revision.ts`.
  */
 
-/** Prefix read first for every SDK env var (post-rebrand name). */
+/** Prefix of every SDK env var. */
 export const ENV_PREFIX = "AMUND_";
-/** Pre-rebrand prefix, still honoured as a fallback. */
-export const LEGACY_ENV_PREFIX = "MORSE_";
 
-/**
- * The env var names consulted for `name` (e.g. `"API_KEY"`), in precedence
- * order: `["AMUND_API_KEY", "MORSE_API_KEY"]`.
- */
-export function sdkEnvNames(name: string): [string, string] {
-  return [ENV_PREFIX + name, LEGACY_ENV_PREFIX + name];
+/** The env var name for `name` (e.g. `"API_KEY"` -> `"AMUND_API_KEY"`). */
+export function sdkEnvName(name: string): string {
+  return ENV_PREFIX + name;
 }
 
-/**
- * Production API host. `api.amundai.com` is the default since 0.8.1;
- * `api.morseai.dev` (the default from 0.7.2 to 0.8.0) is a permanent alias for the
- * same service, so an `AMUND_ENDPOINT` / `MORSE_ENDPOINT` pinned to it keeps working.
- */
+/** Production API host, the default since 0.8.1. */
 export const DEFAULT_API_HOST = "api.amundai.com";
 
 /**
  * Every host that serves the production API. Used where the SDK has to
  * recognise its own backend (HTTP auto-capture never traces the SDK's own POSTs).
  */
-export const PROD_API_HOSTS: readonly string[] = ["api.amundai.com", "api.morseai.dev"];
+export const PROD_API_HOSTS: readonly string[] = [DEFAULT_API_HOST];
 
 /**
  * Default ingestion endpoint. Mirrors the Python SDK constant in
@@ -121,34 +109,24 @@ function readRawEnv(key: string): string | undefined {
   return undefined;
 }
 
-function nonBlank(value: string | undefined): string | undefined {
-  return typeof value === "string" && value.trim() !== "" ? value : undefined;
-}
-
 /**
- * Read SDK env var `name` (unprefixed, e.g. `"API_KEY"`): `AMUND_<name>` if it
- * is set to a non-blank value, else `MORSE_<name>` (returned as-is, including
- * an empty string). The single place the AMUND-over-MORSE precedence lives.
+ * Read SDK env var `name` (unprefixed, e.g. `"API_KEY"`) as `AMUND_<name>`.
  */
 export function readSdkEnv(name: string): string | undefined {
-  const [current, legacy] = sdkEnvNames(name);
-  return nonBlank(readRawEnv(current)) ?? readRawEnv(legacy);
+  return readRawEnv(sdkEnvName(name));
 }
 
 /**
- * Same precedence as `readSdkEnv`, against an explicit env object (for
- * callers that take an injectable `env` for testing).
+ * Same as `readSdkEnv`, against an explicit env object (for callers that take
+ * an injectable `env` for testing).
  */
 export function readSdkEnvFrom(
   env: Record<string, string | undefined> | undefined,
   name: string,
 ): string | undefined {
   if (!env) return undefined;
-  const [current, legacy] = sdkEnvNames(name);
-  const a = env[current];
-  if (nonBlank(a) !== undefined) return a;
-  const b = env[legacy];
-  return typeof b === "string" ? b : undefined;
+  const v = env[sdkEnvName(name)];
+  return typeof v === "string" ? v : undefined;
 }
 
 function truthy(value: string | undefined): boolean {
@@ -191,7 +169,7 @@ export function isTelemetryDisabled(): boolean {
 }
 
 /**
- * True when `AMUND_DISABLE_AUTO_DETECT=1` (or `MORSE_DISABLE_AUTO_DETECT=1`) — the zero-config adapter scan
+ * True when `AMUND_DISABLE_AUTO_DETECT=1` — the zero-config adapter scan
  * (`_internal/auto-detect.ts`) is skipped entirely. Mirrors the Python SDK's
  * `is_auto_detect_disabled()`. Customers can still call the adapter
  * `wrapX()` / `instrumentX()` functions directly.
@@ -279,7 +257,7 @@ function flag(name: string): boolean | undefined {
   return undefined;
 }
 
-/** Unprefixed capture flag names; read as `AMUND_<flag>`, falling back to `MORSE_<flag>`. */
+/** Unprefixed capture flag names; read as `AMUND_<flag>`. */
 export type CaptureFlag = "CAPTURE_DB" | "CAPTURE_HTTP" | "CAPTURE_QUEUE";
 
 /**

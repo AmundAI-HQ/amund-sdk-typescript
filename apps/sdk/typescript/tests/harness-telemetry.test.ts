@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import {
   _resetHarnessWarningsForTesting,
   _setNodeLoaderForTesting,
@@ -40,9 +40,9 @@ const H1 = "a".repeat(64);
 const H2 = "b".repeat(64);
 const ENDPOINT = "http://127.0.0.1:1/api/v1/traces/batch";
 const ENV_KEYS = [
-  "MORSE_API_KEY",
   "AMUND_API_KEY",
-  "MORSE_LEGACY_TRANSPORT",
+  "AMUND_API_KEY",
+  "AMUND_LEGACY_TRANSPORT",
   "AMUND_LEGACY_TRANSPORT",
 ];
 let savedEnv: Record<string, string | undefined> = {};
@@ -54,7 +54,7 @@ beforeEach(() => {
     savedEnv[k] = process.env[k];
     delete process.env[k];
   }
-  morse._resetForTesting();
+  amund._resetForTesting();
   _resetHarnessWarningsForTesting();
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -64,14 +64,14 @@ afterEach(() => {
     if (savedEnv[k] === undefined) delete process.env[k];
     else process.env[k] = savedEnv[k];
   }
-  morse._resetForTesting();
+  amund._resetForTesting();
   _setNodeLoaderForTesting(null);
   getEngine().resetForTesting();
   vi.restoreAllMocks();
 });
 
 function init(extra: Record<string, unknown> = {}): void {
-  morse.init({ apiKey: "mhq_test_x", endpoint: ENDPOINT, ...extra } as morse.InitOptions); // pragma: allowlist secret
+  amund.init({ apiKey: "mhq_test_x", endpoint: ENDPOINT, ...extra } as amund.InitOptions); // pragma: allowlist secret
 }
 
 function harnessWarns(): number {
@@ -79,7 +79,7 @@ function harnessWarns(): number {
 }
 
 function trace(): Record<string, unknown> {
-  const t = morse._getLastTraceForTesting() as { trace: Record<string, unknown> } | null;
+  const t = amund._getLastTraceForTesting() as { trace: Record<string, unknown> } | null;
   expect(t).not.toBeNull();
   return t!.trace;
 }
@@ -305,7 +305,7 @@ describe("H2-C5 invalid values are dropped, never thrown", () => {
     expect(direct).not.toThrow();
     expect(normalizeHarnessOptions(hostile)).toEqual({ harness_version: "ok" });
     const bad = { apiKey: "mhq_test_x", endpoint: ENDPOINT, harnessHash: {} }; // pragma: allowlist secret
-    expect(() => morse.init(bad as never)).not.toThrow();
+    expect(() => amund.init(bad as never)).not.toThrow();
   });
 });
 
@@ -338,7 +338,7 @@ describe("H2-C5 OTLP attributes", () => {
     return root!.attributes;
   }
 
-  it("emits amund.harness.* with the right types and no morse.harness.*", async () => {
+  it("emits amund.harness.* with the right types", async () => {
     const engine = recorder();
     runSync(
       {
@@ -359,7 +359,6 @@ describe("H2-C5 OTLP attributes", () => {
     expect(a["amund.harness.channels_incomplete"]).toBe(true);
     expect(a["amund.harness.parent_hash"]).toBe(H2);
     expect(a["amund.harness.run_role"]).toBe("probe");
-    expect(Object.keys(a).filter((k) => k.startsWith("morse.harness"))).toEqual([]);
   });
 
   it("emits nothing when omitted", async () => {
@@ -464,6 +463,6 @@ describe("H2-C5 computeHarnessHash (file_set_hash)", () => {
   });
 
   it("is exported from the package entry point", () => {
-    expect(typeof morse.computeHarnessHash).toBe("function");
+    expect(typeof amund.computeHarnessHash).toBe("function");
   });
 });

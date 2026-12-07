@@ -21,22 +21,22 @@ import {
   truncateText,
   CONTENT_BYTE_CAP,
 } from "../src/_internal/llm-io";
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { wrapAnthropic } from "../src/anthropic/index";
 import { wrapOpenAI, type OpenAiClientLike } from "../src/openai/index";
 
 beforeEach(() => {
-  morse._resetForTesting();
-  process.env.MORSE_API_KEY = "av_x"; // pragma: allowlist secret
+  amund._resetForTesting();
+  process.env.AMUND_API_KEY = "av_x"; // pragma: allowlist secret
 });
 
 afterEach(() => {
-  morse._resetForTesting();
-  delete process.env.MORSE_API_KEY;
+  amund._resetForTesting();
+  delete process.env.AMUND_API_KEY;
 });
 
 function lastTrace(): { trace: Record<string, unknown>; spans: Record<string, unknown>[] } {
-  const last = morse._getLastTraceForTesting() as {
+  const last = amund._getLastTraceForTesting() as {
     trace: Record<string, unknown>;
     spans: Record<string, unknown>[];
   } | null;
@@ -124,8 +124,8 @@ describe("llm-io helpers", () => {
 /* ------------------------------------------------------------------------ */
 
 describe("anthropic adapter — input_data/output_data + framework", () => {
-  it("captures both, and stamps morse_ai.framework on the trace resource", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+  it("captures both, and stamps amund.framework on the trace resource", async () => {
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const create = vi.fn(async () => ({
       model: "claude-haiku-4-5",
       usage: { input_tokens: 10, output_tokens: 5 },
@@ -150,15 +150,15 @@ describe("anthropic adapter — input_data/output_data + framework", () => {
     expect(llm.output_data).toEqual({ content: "three reasons" });
     expect(trace).toBeDefined();
     expect(
-      (morse._getLastTraceForTesting() as unknown as { resource?: Record<string, unknown> })
+      (amund._getLastTraceForTesting() as unknown as { resource?: Record<string, unknown> })
         .resource,
-    ).toMatchObject({ "morse_ai.framework": "anthropic" });
+    ).toMatchObject({ "amund.framework": "anthropic" });
   });
 });
 
 describe("openai adapter — input_data/output_data + framework", () => {
-  it("captures both, and stamps morse_ai.framework on the trace resource", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+  it("captures both, and stamps amund.framework on the trace resource", async () => {
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const create = vi.fn(async () => ({
       model: "gpt-4o-mini",
       usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
@@ -181,23 +181,23 @@ describe("openai adapter — input_data/output_data + framework", () => {
     ]);
     expect(llm.output_data).toEqual({ content: "three reasons" });
     expect(
-      (morse._getLastTraceForTesting() as unknown as { resource?: Record<string, unknown> })
+      (amund._getLastTraceForTesting() as unknown as { resource?: Record<string, unknown> })
         .resource,
-    ).toMatchObject({ "morse_ai.framework": "openai" });
+    ).toMatchObject({ "amund.framework": "openai" });
   });
 });
 
 describe("trace resource", () => {
   it("sends no framework or source label when none are set", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
-    await morse.runTraced({ agentName: "plain" }, async () => null);
-    const entry = morse._getLastTraceForTesting() as unknown as {
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    await amund.runTraced({ agentName: "plain" }, async () => null);
+    const entry = amund._getLastTraceForTesting() as unknown as {
       resource?: Record<string, unknown>;
     };
     // Absence is the signal — never invent a default framework. (The resource may still
     // carry `git.revision` / `service.version` from the environment, ATTR-06; the
     // fully-empty case is pinned in attribution-capture.test.ts with detection stubbed.)
-    expect(entry.resource?.["morse_ai.framework"]).toBeUndefined();
-    expect(entry.resource?.["morse_ai.source"]).toBeUndefined();
+    expect(entry.resource?.["amund.framework"]).toBeUndefined();
+    expect(entry.resource?.["amund.source"]).toBeUndefined();
   });
 });

@@ -9,14 +9,14 @@
  *   - Transport network failures are absorbed — `log()` never propagates
  *     to the caller.
  *   - Default severity is `"INFO"`, default service_name is
- *     `"morse-sdk-ts"`. Overrides win.
+ *     `"amund-sdk-ts"`. Overrides win.
  *   - Logs route to the derived `/api/v1/logs/ingest` URL, NOT the
  *     traces batch endpoint.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import {
   BatchTransport,
   deriveLogsEndpoint,
@@ -40,39 +40,39 @@ function makeFetchSpy(): { fetch: typeof fetch; calls: CapturedRequest[] } {
 }
 
 const ENV_KEYS = [
-  "MORSE_API_KEY",
-  "MORSE_ENDPOINT",
-  "MORSE_DISABLED",
-  "MORSE_FLUSH_INTERVAL_SECONDS",
-  "MORSE_SDK_DEBUG",
-  "MORSE_SDK_DISABLE_TELEMETRY",
+  "AMUND_API_KEY",
+  "AMUND_ENDPOINT",
+  "AMUND_DISABLED",
+  "AMUND_FLUSH_INTERVAL_SECONDS",
+  "AMUND_SDK_DEBUG",
+  "AMUND_SDK_DISABLE_TELEMETRY",
 ];
 
 beforeEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
   for (const k of ENV_KEYS) delete process.env[k];
 });
 
 afterEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
   for (const k of ENV_KEYS) delete process.env[k];
 });
 
 describe("log() — public API", () => {
   it("is exported from the module surface", () => {
-    expect(typeof morse.log).toBe("function");
+    expect(typeof amund.log).toBe("function");
   });
 
   it("is a silent no-op when the SDK is not initialized", () => {
     // No init, no env var — `log()` must not throw.
-    expect(() => morse.log("hello")).not.toThrow();
+    expect(() => amund.log("hello")).not.toThrow();
   });
 });
 
 describe("log() — trace correlation", () => {
   it("auto-correlates trace_id + span_id from an active runTraced() context", async () => {
     const captured: Array<{ event: unknown }> = [];
-    morse._setTransportFactoryForTesting((): BatchTransport => {
+    amund._setTransportFactoryForTesting((): BatchTransport => {
       return {
         track(event: unknown): boolean {
           captured.push({ event });
@@ -87,10 +87,10 @@ describe("log() — trace correlation", () => {
       } as unknown as BatchTransport;
     });
 
-    morse.init({ apiKey: "av_x", endpoint: "https://example.test/api/v1/traces/batch" });
+    amund.init({ apiKey: "av_x", endpoint: "https://example.test/api/v1/traces/batch" });
 
-    await morse.runTraced({ agentName: "test-agent" }, async () => {
-      morse.log("hi");
+    await amund.runTraced({ agentName: "test-agent" }, async () => {
+      amund.log("hi");
     });
 
     const logEvents = captured.filter(
@@ -102,7 +102,7 @@ describe("log() — trace correlation", () => {
     const rec = logs[0]!;
     expect(rec.body).toBe("hi");
     expect(rec.severity).toBe("INFO");
-    expect(rec.service_name).toBe("morse-sdk-ts");
+    expect(rec.service_name).toBe("amund-sdk-ts");
     expect(rec.trace_id).toBeTruthy();
     expect(rec.span_id).toBeTruthy();
     // The trace state during runTraced should have produced a non-null
@@ -112,7 +112,7 @@ describe("log() — trace correlation", () => {
 
   it("enqueues with trace_id: null outside a trace context", async () => {
     const captured: Array<{ event: unknown }> = [];
-    morse._setTransportFactoryForTesting((): BatchTransport => {
+    amund._setTransportFactoryForTesting((): BatchTransport => {
       return {
         track(event: unknown): boolean {
           captured.push({ event });
@@ -127,9 +127,9 @@ describe("log() — trace correlation", () => {
       } as unknown as BatchTransport;
     });
 
-    morse.init({ apiKey: "av_x", endpoint: "https://example.test/api/v1/traces/batch" });
+    amund.init({ apiKey: "av_x", endpoint: "https://example.test/api/v1/traces/batch" });
 
-    expect(() => morse.log("orphan-line")).not.toThrow();
+    expect(() => amund.log("orphan-line")).not.toThrow();
 
     expect(captured).toHaveLength(1);
     const logs = (captured[0]!.event as { logs: LogRecordPayload[] }).logs;
@@ -140,7 +140,7 @@ describe("log() — trace correlation", () => {
 
   it("honours explicit traceId / spanId overrides", async () => {
     const captured: Array<{ event: unknown }> = [];
-    morse._setTransportFactoryForTesting((): BatchTransport => {
+    amund._setTransportFactoryForTesting((): BatchTransport => {
       return {
         track(event: unknown): boolean {
           captured.push({ event });
@@ -155,9 +155,9 @@ describe("log() — trace correlation", () => {
       } as unknown as BatchTransport;
     });
 
-    morse.init({ apiKey: "av_x", endpoint: "https://example.test/api/v1/traces/batch" });
+    amund.init({ apiKey: "av_x", endpoint: "https://example.test/api/v1/traces/batch" });
 
-    morse.log("manual", {
+    amund.log("manual", {
       traceId: "deadbeefdeadbeefdeadbeefdeadbeef",
       spanId: "cafebabecafebabecafebabecafebabe",
       severity: "warn",
@@ -176,7 +176,7 @@ describe("log() — trace correlation", () => {
 
 describe("log() — non-invasive guarantee", () => {
   it("does not throw when the transport's track() raises", () => {
-    morse._setTransportFactoryForTesting((): BatchTransport => {
+    amund._setTransportFactoryForTesting((): BatchTransport => {
       return {
         track(): boolean {
           throw new Error("boom");
@@ -189,10 +189,10 @@ describe("log() — non-invasive guarantee", () => {
         },
       } as unknown as BatchTransport;
     });
-    morse.init({ apiKey: "av_x", endpoint: "https://example.test/api/v1/traces/batch" });
+    amund.init({ apiKey: "av_x", endpoint: "https://example.test/api/v1/traces/batch" });
 
     // Should be fully absorbed.
-    expect(() => morse.log("hi")).not.toThrow();
+    expect(() => amund.log("hi")).not.toThrow();
   });
 
   it("absorbs transport rejection on the real BatchTransport (POST fails)", async () => {
@@ -201,7 +201,7 @@ describe("log() — non-invasive guarantee", () => {
       throw new Error("network down");
     }) as unknown as typeof fetch;
 
-    morse._setTransportFactoryForTesting(
+    amund._setTransportFactoryForTesting(
       (opts) =>
         new BatchTransport({
           ...opts,
@@ -209,19 +209,19 @@ describe("log() — non-invasive guarantee", () => {
           fetchImpl: failingFetch,
         }),
     );
-    morse.init({ apiKey: "av_x", endpoint: "https://example.test/api/v1/traces/batch" });
+    amund.init({ apiKey: "av_x", endpoint: "https://example.test/api/v1/traces/batch" });
 
-    expect(() => morse.log("hi")).not.toThrow();
+    expect(() => amund.log("hi")).not.toThrow();
     // Allow the flush to fire and the rejection to propagate within the
     // transport. The caller-facing flush() also absorbs internal errors.
-    await morse.flush();
+    await amund.flush();
   });
 });
 
 describe("log() — wire routing", () => {
   it("POSTs logs to the derived /api/v1/logs/ingest URL, not the traces endpoint", async () => {
     const { fetch: fetchSpy, calls } = makeFetchSpy();
-    morse._setTransportFactoryForTesting(
+    amund._setTransportFactoryForTesting(
       (opts) =>
         new BatchTransport({
           ...opts,
@@ -230,13 +230,13 @@ describe("log() — wire routing", () => {
           fetchImpl: fetchSpy,
         }),
     );
-    morse.init({
+    amund.init({
       apiKey: "av_x",
       endpoint: "https://example.test/api/v1/traces/batch",
     });
 
-    morse.log("hi", { attributes: { k: "v" } });
-    await morse.flush();
+    amund.log("hi", { attributes: { k: "v" } });
+    await amund.flush();
 
     expect(calls.length).toBe(1);
     expect(calls[0]!.url).toBe("https://example.test/api/v1/logs/ingest");
@@ -244,21 +244,21 @@ describe("log() — wire routing", () => {
     expect(body.logs).toHaveLength(1);
     expect(body.logs[0]!.body).toBe("hi");
     expect(body.logs[0]!.severity).toBe("INFO");
-    expect(body.logs[0]!.service_name).toBe("morse-sdk-ts");
+    expect(body.logs[0]!.service_name).toBe("amund-sdk-ts");
     expect(body.logs[0]!.attributes).toEqual({ k: "v" });
   });
 });
 
 describe("deriveLogsEndpoint", () => {
   it("replaces the path with /api/v1/logs/ingest", () => {
-    expect(deriveLogsEndpoint("https://api.morseai.dev/api/v1/traces/batch")).toBe(
-      "https://api.morseai.dev/api/v1/logs/ingest",
+    expect(deriveLogsEndpoint("https://api.amundai.com/api/v1/traces/batch")).toBe(
+      "https://api.amundai.com/api/v1/logs/ingest",
     );
   });
 
   it("drops query strings + fragments", () => {
-    expect(deriveLogsEndpoint("https://api.morseai.dev/api/v1/traces/batch?x=1#y")).toBe(
-      "https://api.morseai.dev/api/v1/logs/ingest",
+    expect(deriveLogsEndpoint("https://api.amundai.com/api/v1/traces/batch?x=1#y")).toBe(
+      "https://api.amundai.com/api/v1/logs/ingest",
     );
   });
 

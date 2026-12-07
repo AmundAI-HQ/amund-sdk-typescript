@@ -227,7 +227,7 @@ export interface OtlpPromptRef {
 }
 
 /**
- * OTLP carries a single `morse.prompt.name`/`.version` pair per span. Assign each
+ * OTLP carries a single `amund.prompt.name`/`.version` pair per span. Assign each
  * ref to the span it was set on (refs with no span, or whose span never finished,
  * go to the root span). When several land on one span the LAST wins (matching the
  * Python SDK); the earlier ones are

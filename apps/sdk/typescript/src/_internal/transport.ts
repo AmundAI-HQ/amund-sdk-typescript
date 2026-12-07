@@ -320,11 +320,11 @@ async function recordQuotaState(resp: Response): Promise<void> {
     }
 
     // TQE-05 headers, emitted by the server on every ingest response.
-    const quotaLimit = numberFromHeader(resp.headers.get("X-Morse-Quota-Limit"));
+    const quotaLimit = numberFromHeader(resp.headers.get("X-Amund-Quota-Limit"));
     if (quotaLimit !== undefined) state.quotaLimit = quotaLimit;
-    const quotaRemaining = numberFromHeader(resp.headers.get("X-Morse-Quota-Remaining"));
+    const quotaRemaining = numberFromHeader(resp.headers.get("X-Amund-Quota-Remaining"));
     if (quotaRemaining !== undefined) state.quotaRemaining = quotaRemaining;
-    const quotaReset = numberFromHeader(resp.headers.get("X-Morse-Quota-Reset"));
+    const quotaReset = numberFromHeader(resp.headers.get("X-Amund-Quota-Reset"));
     if (quotaReset !== undefined) state.quotaReset = quotaReset;
     const retryAfter = parseRetryAfter(resp.headers.get("Retry-After"));
     if (retryAfter !== null) state.retryAfterSeconds = retryAfter;
@@ -482,7 +482,7 @@ export class BatchTransport {
     } catch (err) {
       recordDrop(REASON_ENCODE_FAILED, categoryOf(payload), countPayloadEntries(payload));
       report(err, {
-        fingerprint: "morse.transport.post.encode",
+        fingerprint: "amund.transport.post.encode",
         extra: { endpoint_host: hostnameOf(url), sdk_version: SDK_VERSION },
       });
       return;
@@ -516,7 +516,7 @@ export class BatchTransport {
             headers: {
               Authorization: `Bearer ${this.apiKey}`,
               "Content-Type": "application/json",
-              "User-Agent": `morse-typescript/${SDK_VERSION}`,
+              "User-Agent": `amund-typescript/${SDK_VERSION}`,
             },
             body,
             signal: controller.signal,
@@ -525,7 +525,7 @@ export class BatchTransport {
         );
         // SDKDIAG-05: the server pushes the SDK's self-reporting verbosity on a
         // response we are already receiving — no config round-trip.
-        setLevel(resp.headers.get("X-Morse-Diagnostics"));
+        setLevel(resp.headers.get("X-Amund-Diagnostics"));
         lastUnreachable = false;
 
         if (resp.ok) {
@@ -547,7 +547,7 @@ export class BatchTransport {
           // ignore
         }
         report(new Error(`amund: batch POST returned ${resp.status} ${bodySnippet}`), {
-          fingerprint: "morse.transport.post.non_2xx",
+          fingerprint: "amund.transport.post.non_2xx",
           extra: { endpoint_host: hostnameOf(url), sdk_version: SDK_VERSION },
           // A rejected key gets its own plain warning below (MHQ-1838).
           localOnlyInDebug: resp.status === 401 || resp.status === 403,
@@ -589,7 +589,7 @@ export class BatchTransport {
         const unreachable = isNetworkError(err);
         lastUnreachable = unreachable;
         report(err, {
-          fingerprint: "morse.transport.post.network",
+          fingerprint: "amund.transport.post.network",
           extra: { endpoint_host: hostnameOf(url), sdk_version: SDK_VERSION },
           // The plain "unreachable" lines say this; raw detail is debug-only (MHQ-1838).
           localOnlyInDebug: unreachable,

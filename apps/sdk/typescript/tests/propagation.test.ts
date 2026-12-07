@@ -18,15 +18,15 @@ import {
   injectTraceparent,
   W3C_TRACEPARENT_HEADER,
 } from "../src/propagation";
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 
 beforeEach(() => {
-  morse._resetForTesting();
-  delete process.env.MORSE_API_KEY;
+  amund._resetForTesting();
+  delete process.env.AMUND_API_KEY;
 });
 
 afterEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
 });
 
 describe("formatTraceparent / extractTraceparent round-trip", () => {
@@ -83,10 +83,10 @@ describe("injectTraceparent", () => {
   });
 
   it("adds traceparent inside an active trace", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
     let captured: string | null = null;
 
-    await morse.runTraced({ agentName: "test" }, async () => {
+    await amund.runTraced({ agentName: "test" }, async () => {
       const headers: Record<string, string> = {};
       injectTraceparent(headers);
       captured = headers[W3C_TRACEPARENT_HEADER] ?? null;
@@ -100,9 +100,9 @@ describe("injectTraceparent", () => {
   });
 
   it("injectIntoRequestInit produces a fresh Headers", async () => {
-    process.env.MORSE_API_KEY = "av_x";
+    process.env.AMUND_API_KEY = "av_x";
 
-    await morse.runTraced({ agentName: "test" }, async () => {
+    await amund.runTraced({ agentName: "test" }, async () => {
       const init = injectIntoRequestInit({ headers: { "X-Custom": "v" } });
       const headers = init.headers as Headers;
       expect(headers.get("X-Custom")).toBe("v");

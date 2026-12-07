@@ -12,7 +12,7 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { MorseCallbackHandler } from "../../src/langgraph/callback-handler";
+import { AmundCallbackHandler } from "../../src/langgraph/callback-handler";
 import { wrapRunner } from "../../src/openai-agents/runner-wrapper";
 import type { AgentLike } from "../../src/openai-agents/types";
 import {
@@ -100,7 +100,7 @@ describe("openai-agents — thread_id (MHQ-1029)", () => {
 
 describe("langgraph — thread_id (MHQ-1029)", () => {
   it("takes `configurable.thread_id` off the run metadata", async () => {
-    const handler = new MorseCallbackHandler();
+    const handler = new AmundCallbackHandler();
     await runAsync({ agentName: "chat-agent" }, async () => {
       handler.handleChainStart({ name: "LangGraph" }, {}, "run-1", undefined, undefined, {
         thread_id: "conv-77",

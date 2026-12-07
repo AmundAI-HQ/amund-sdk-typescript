@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import Anthropic from "@anthropic-ai/sdk";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import {
   type AnthropicClientLike,
   instrumentAnthropic,
@@ -95,7 +95,7 @@ const PARAMS = {
 type WireSpan = Record<string, unknown>;
 
 function llmSpans(): WireSpan[] {
-  const last = morse._getLastTraceForTesting() as { spans: WireSpan[] } | null;
+  const last = amund._getLastTraceForTesting() as { spans: WireSpan[] } | null;
   expect(last).not.toBeNull();
   return last!.spans.filter((s) => s.type === "llm");
 }
@@ -111,18 +111,18 @@ function expectFullSpan(span: WireSpan): void {
 }
 
 beforeEach(() => {
-  morse._resetForTesting();
-  morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+  amund._resetForTesting();
+  amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
 });
 
 afterEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
 });
 
 describe("Anthropic streaming (MHQ-1415)", () => {
   it("create({ stream: true }) inside run() records model, tokens and cache tokens", async () => {
     const wrapped = wrap(client());
-    await morse.run({ agentName: "stream-agent" }, async () => {
+    await amund.run({ agentName: "stream-agent" }, async () => {
       const stream = await wrapped.messages.create({ ...PARAMS, stream: true });
       await drain(stream);
     });
@@ -144,7 +144,7 @@ describe("Anthropic streaming (MHQ-1415)", () => {
 
   it("messages.stream() on a wrapped client is traced", async () => {
     const wrapped = wrap(client());
-    await morse.run({ agentName: "stream-helper" }, async () => {
+    await amund.run({ agentName: "stream-helper" }, async () => {
       const ms = wrapped.messages.stream(PARAMS);
       const final = await ms.finalMessage();
       expect(final.content[0]).toMatchObject({ type: "text", text: "Hello" });
@@ -156,7 +156,7 @@ describe("Anthropic streaming (MHQ-1415)", () => {
 
   it("a stream the caller abandons is kept and marked incomplete", async () => {
     const wrapped = wrap(client());
-    await morse.run({ agentName: "early-exit" }, async () => {
+    await amund.run({ agentName: "early-exit" }, async () => {
       const stream = await wrapped.messages.create({ ...PARAMS, stream: true });
       for await (const event of stream) {
         if (event.type === "content_block_delta") break;
@@ -169,7 +169,7 @@ describe("Anthropic streaming (MHQ-1415)", () => {
 
   it("keeps the SDK's APIPromise: create().withResponse() still works on a wrapped client", async () => {
     const wrapped = wrap(client());
-    await morse.run({ agentName: "with-response" }, async () => {
+    await amund.run({ agentName: "with-response" }, async () => {
       const { data, response } = await wrapped.messages
         .create({ ...PARAMS, stream: true })
         .withResponse();
@@ -188,7 +188,7 @@ describe("Anthropic streaming (MHQ-1415)", () => {
     expect(installed).toBe(true);
     try {
       const raw = client(200, mod.default);
-      await morse.run({ agentName: "auto-detect" }, async () => {
+      await amund.run({ agentName: "auto-detect" }, async () => {
         const final = await raw.messages.stream(PARAMS).finalMessage();
         expect(final.content[0]).toMatchObject({ type: "text", text: "Hello" });
       });
@@ -203,7 +203,7 @@ describe("Anthropic streaming (MHQ-1415)", () => {
   it("a failed streaming request records a failed llm span with the requested model", async () => {
     const wrapped = wrap(client(401));
     await expect(
-      morse.run({ agentName: "stream-fail" }, async () => {
+      amund.run({ agentName: "stream-fail" }, async () => {
         await wrapped.messages.create({ ...PARAMS, stream: true });
       }),
     ).rejects.toThrow();

@@ -22,7 +22,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { createTracedVercelAI } from "../src/vercel-ai/index";
 import { type BatchTransport, type BatchTransportOptions } from "../src/_internal/transport";
 
@@ -89,7 +89,7 @@ interface MockTransport {
 
 function installMockTransport(): MockTransport {
   const state: MockTransport = { events: [] };
-  morse._setTransportFactoryForTesting(
+  amund._setTransportFactoryForTesting(
     (_opts: BatchTransportOptions) =>
       ({
         track(event: unknown): boolean {
@@ -108,13 +108,13 @@ function installMockTransport(): MockTransport {
 }
 
 beforeEach(() => {
-  morse._resetForTesting();
-  process.env.MORSE_API_KEY = "av_x";
+  amund._resetForTesting();
+  process.env.AMUND_API_KEY = "av_x";
 });
 
 afterEach(() => {
-  morse._resetForTesting();
-  delete process.env.MORSE_API_KEY;
+  amund._resetForTesting();
+  delete process.env.AMUND_API_KEY;
 });
 
 describe("createTracedVercelAI — resolution", () => {
@@ -145,13 +145,13 @@ describe("createTracedVercelAI — resolution", () => {
 // MHQ-1156: llm spans carried neither input_data nor output_data.
 describe("createTracedVercelAI — llm input/output capture", () => {
   function llmSpan(): Record<string, unknown> {
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     expect(last).not.toBeNull();
     return last!.spans.find((s) => s.type === "llm")!;
   }
 
   it("generateText: llm span carries messages/system input and text output", async () => {
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const { generateText } = await createTracedVercelAI({
       aiModule: makeFakeAiModule(),
       patchGlobalFetch: false,
@@ -172,7 +172,7 @@ describe("createTracedVercelAI — llm input/output capture", () => {
   });
 
   it("generateObject: a bare prompt is the input, the object is the output", async () => {
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const { generateObject } = await createTracedVercelAI({
       aiModule: makeFakeAiModule(),
       patchGlobalFetch: false,
@@ -189,7 +189,7 @@ describe("createTracedVercelAI — llm input/output capture", () => {
   });
 
   it("streamText: llm span carries input and the final streamed text", async () => {
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const { streamText } = await createTracedVercelAI({
       aiModule: makeFakeAiModule(),
       patchGlobalFetch: false,
@@ -210,7 +210,7 @@ describe("createTracedVercelAI — llm input/output capture", () => {
   });
 
   it("captured input/output go through the redaction path", async () => {
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const ai = makeFakeAiModule();
     ai.generateText = async () => ({
       text: "noted 123-45-6789",
@@ -232,7 +232,7 @@ describe("createTracedVercelAI — llm input/output capture", () => {
 
 describe("createTracedVercelAI — span tree", () => {
   it("generateText emits one agent span with one llm child", async () => {
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const ai = makeFakeAiModule();
     const { generateText } = await createTracedVercelAI({ aiModule: ai, patchGlobalFetch: false });
 
@@ -244,7 +244,7 @@ describe("createTracedVercelAI — span tree", () => {
     // Wait for the trace to be flushed (runAsync).
     await new Promise((r) => setTimeout(r, 10));
 
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     expect(last).not.toBeNull();
     const spans = last!.spans;
     const agentSpans = spans.filter((s) => s.type === "agent");
@@ -254,7 +254,7 @@ describe("createTracedVercelAI — span tree", () => {
   });
 
   it("streamText emits one agent + one llm child for a single call", async () => {
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const ai = makeFakeAiModule();
     const { streamText } = await createTracedVercelAI({ aiModule: ai, patchGlobalFetch: false });
 
@@ -270,7 +270,7 @@ describe("createTracedVercelAI — span tree", () => {
     // Allow the runAsync wrapper to finish.
     await new Promise((r) => setTimeout(r, 10));
 
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     expect(last).not.toBeNull();
     const spans = last!.spans;
     const agentSpans = spans.filter((s) => s.type === "agent");
@@ -283,7 +283,7 @@ describe("createTracedVercelAI — span tree", () => {
   // OpenAI-chat-format-compatible, so the shared context-decomposer
   // (`_agent-sdk-common/context-decomposer`) applies directly.
   it("generateText decomposes messages/tools into context_segments on the llm span", async () => {
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const ai = makeFakeAiModule();
     const { generateText } = await createTracedVercelAI({ aiModule: ai, patchGlobalFetch: false });
 
@@ -298,7 +298,7 @@ describe("createTracedVercelAI — span tree", () => {
 
     await new Promise((r) => setTimeout(r, 10));
 
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     const llmSpan = last!.spans.find((s) => s.type === "llm")!;
     const segs = llmSpan.context_segments as
       | Array<{ source: string; content?: string; attrs?: Record<string, unknown> }>
@@ -313,7 +313,7 @@ describe("createTracedVercelAI — span tree", () => {
   });
 
   it("streamText omits context_segments when no messages/tools are passed", async () => {
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const ai = makeFakeAiModule();
     const { streamText } = await createTracedVercelAI({ aiModule: ai, patchGlobalFetch: false });
 
@@ -326,7 +326,7 @@ describe("createTracedVercelAI — span tree", () => {
     await result.usage;
     await new Promise((r) => setTimeout(r, 10));
 
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     const llmSpan = last!.spans.find((s) => s.type === "llm")!;
     expect(llmSpan.context_segments).toBeUndefined();
   });
@@ -338,7 +338,7 @@ describe("createTracedVercelAI — span tree", () => {
 // on the top-level span, using a real-priced model id so cost isn't zero.
 describe("createTracedVercelAI — model/tokens/cost land on top-level span fields (MHQ-789)", () => {
   it("generateText sets model, tokens, and a real cost on the span itself", async () => {
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const ai = makeFakeAiModule();
     const { generateText } = await createTracedVercelAI({ aiModule: ai, patchGlobalFetch: false });
 
@@ -347,7 +347,7 @@ describe("createTracedVercelAI — model/tokens/cost land on top-level span fiel
     });
     await new Promise((r) => setTimeout(r, 10));
 
-    const last = morse._getLastTraceForTesting() as {
+    const last = amund._getLastTraceForTesting() as {
       spans: Array<{
         type: string;
         model?: string;
@@ -369,7 +369,7 @@ describe("createTracedVercelAI — model/tokens/cost land on top-level span fiel
   });
 
   it("streamText sets model, tokens, and a real cost on the span itself", async () => {
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const ai = makeFakeAiModule();
     const { streamText } = await createTracedVercelAI({ aiModule: ai, patchGlobalFetch: false });
 
@@ -382,7 +382,7 @@ describe("createTracedVercelAI — model/tokens/cost land on top-level span fiel
     await result.usage;
     await new Promise((r) => setTimeout(r, 10));
 
-    const last = morse._getLastTraceForTesting() as {
+    const last = amund._getLastTraceForTesting() as {
       spans: Array<{
         type: string;
         model?: string;
@@ -398,14 +398,14 @@ describe("createTracedVercelAI — model/tokens/cost land on top-level span fiel
   });
 
   it('falls back to model: "unknown" (not a dropped span) when no model id is given', async () => {
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const ai = makeFakeAiModule();
     const { generateText } = await createTracedVercelAI({ aiModule: ai, patchGlobalFetch: false });
 
     await (generateText as (args: unknown) => Promise<unknown>)({});
     await new Promise((r) => setTimeout(r, 10));
 
-    const last = morse._getLastTraceForTesting() as {
+    const last = amund._getLastTraceForTesting() as {
       spans: Array<{ type: string; model?: string; cost_usd?: number }>;
     } | null;
     const llmSpan = last!.spans.find((s) => s.type === "llm")!;
@@ -443,7 +443,7 @@ describe("global fetch patching", () => {
     try {
       await createTracedVercelAI({ aiModule: ai, patchGlobalFetch: true });
 
-      await morse.runTraced({ agentName: "useChat" }, async () => {
+      await amund.runTraced({ agentName: "useChat" }, async () => {
         await globalThis.fetch("https://example.test/chat", { method: "POST" });
       });
 

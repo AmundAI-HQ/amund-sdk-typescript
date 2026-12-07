@@ -51,13 +51,13 @@ export function maybeEnableInfraCaptureFromEnv(opts: { endpoint?: string } = {})
   try {
     maybeEnableDbCaptureFromEnv();
   } catch (err) {
-    report(err, { fingerprint: "morse.db_capture.register" });
+    report(err, { fingerprint: "amund.db_capture.register" });
   }
   try {
     if (isCaptureEnabled("CAPTURE_HTTP")) enableHttpCapture({ endpoint: opts.endpoint });
     else disableHttpCapture();
   } catch (err) {
-    report(err, { fingerprint: "morse.http_capture.register" });
+    report(err, { fingerprint: "amund.http_capture.register" });
   }
   try {
     if (isCaptureEnabled("CAPTURE_QUEUE") || isQueueConsumerEnabled()) {
@@ -66,6 +66,6 @@ export function maybeEnableInfraCaptureFromEnv(opts: { endpoint?: string } = {})
       disableQueueCapture();
     }
   } catch (err) {
-    report(err, { fingerprint: "morse.queue_capture.register" });
+    report(err, { fingerprint: "amund.queue_capture.register" });
   }
 }

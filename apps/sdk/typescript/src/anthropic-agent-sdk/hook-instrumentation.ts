@@ -123,7 +123,7 @@ const handleHookEvent: (
   payload: unknown,
   options: InstallHookInstrumentationOptions | undefined,
 ) => void = absorbErrorsSync(_handleHookEvent, {
-  fingerprint: "morse.anthropic-agent-sdk.hook-instrumentation.handle",
+  fingerprint: "amund.anthropic-agent-sdk.hook-instrumentation.handle",
 }) as (payload: unknown, options: InstallHookInstrumentationOptions | undefined) => void;
 
 /* ------------------------------------------------------------------------ */

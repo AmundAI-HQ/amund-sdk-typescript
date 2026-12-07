@@ -35,7 +35,7 @@
  * to silently patch); it's a `DETECT_ONLY_TARGETS` entry in
  * `_internal/auto-detect.ts` that points here.
  *
- * MHQ-1216: the other route. `morseTelemetry()` / `morseTracer()` (see
+ * MHQ-1216: the other route. `amundTelemetry()` / `amundTracer()` (see
  * `./telemetry.ts`) send the AI SDK's OWN OpenTelemetry spans to Amund, so
  * `generateText` etc. keep being imported from `ai` untouched. The two routes
  * are independent; do not enable both for the same call or it is recorded twice.
@@ -62,12 +62,12 @@ import { decomposeOpenAiMessages } from "../_agent-sdk-common/context-decomposer
 import { emitLlmSpan } from "../_agent-sdk-common/span-emitter";
 import { captureInputMessages, truncateText } from "../_internal/llm-io";
 
-export { morseTelemetry, morseTracer } from "./telemetry";
+export { amundTelemetry, amundTracer } from "./telemetry";
 export type {
-  MorseTelemetryMetadata,
-  MorseTelemetryOptions,
-  MorseTelemetrySettings,
-  MorseTracerOptions,
+  AmundTelemetryMetadata,
+  AmundTelemetryOptions,
+  AmundTelemetrySettings,
+  AmundTracerOptions,
   TelemetryIntegrationClass,
 } from "./telemetry";
 

@@ -39,7 +39,7 @@ function buildNonTrivialClient(): FakeClaudeSDKClient {
   return new FakeClaudeSDKClient({
     llmCallCount: 2,
     tools: [
-      { name: "web_search", input: { q: "morse" }, output: "search result" },
+      { name: "web_search", input: { q: "amund" }, output: "search result" },
       { name: "bash", input: { cmd: "ls" }, output: "file1\nfile2" },
     ],
     subagentCount: 2,
@@ -78,18 +78,18 @@ beforeEach(() => {
 /* ------------------------------------------------------------------------ */
 
 describe("wrapClaudeAgentSDKWithFullInstrumentation — full span tree", () => {
-  // These pin the legacy shape (MORSE_AGENT_IDENTITY=legacy): an extra
+  // These pin the legacy shape (AMUND_AGENT_IDENTITY=legacy): an extra
   // `anthropic-agent-sdk.agent` span under the trace root. The default (agent
   // identity v2, MHQ-1416) records the root as the only agent span; see
   // "identity v2" below.
   let savedIdentity: string | undefined;
   beforeEach(() => {
-    savedIdentity = process.env.MORSE_AGENT_IDENTITY;
-    process.env.MORSE_AGENT_IDENTITY = "legacy";
+    savedIdentity = process.env.AMUND_AGENT_IDENTITY;
+    process.env.AMUND_AGENT_IDENTITY = "legacy";
   });
   afterEach(() => {
-    if (savedIdentity === undefined) delete process.env.MORSE_AGENT_IDENTITY;
-    else process.env.MORSE_AGENT_IDENTITY = savedIdentity;
+    if (savedIdentity === undefined) delete process.env.AMUND_AGENT_IDENTITY;
+    else process.env.AMUND_AGENT_IDENTITY = savedIdentity;
   });
 
   it("emits the expected 9-span tree for a non-trivial agent loop", async () => {

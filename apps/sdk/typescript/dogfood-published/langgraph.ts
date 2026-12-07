@@ -2,7 +2,7 @@ import { StateGraph, START, END, Annotation } from "@langchain/langgraph";
 import { ChatOpenAI } from "@langchain/openai";
 import { HumanMessage } from "@langchain/core/messages";
 import { runTraced } from "@amundai/sdk";
-import { MorseCallbackHandler } from "@amundai/sdk/langgraph";
+import { AmundCallbackHandler } from "@amundai/sdk/langgraph";
 import { requireEnv, runDogfood } from "./_common.js";
 
 async function main() {
@@ -30,7 +30,7 @@ async function main() {
     .addEdge("model", END)
     .compile();
 
-  const handler = new MorseCallbackHandler({ defaultAgentName: "pub-e2e-ts-langgraph" });
+  const handler = new AmundCallbackHandler({ defaultAgentName: "pub-e2e-ts-langgraph" });
 
   await runTraced({ agentName: "pub-e2e-ts-langgraph" }, async () => {
     const result = await graph.invoke(

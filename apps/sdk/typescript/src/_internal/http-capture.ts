@@ -161,8 +161,8 @@ const CHANNELS: Array<[string, (message: unknown) => void]> = [
  * (a second call replaces the exclusion set and subscribes once).
  *
  * @param endpoint The Amund ingest URL in use, so it is never traced. Every
- *   production API host (`api.amundai.com`, `api.morseai.dev`) and
- *   `AMUND_ENDPOINT` / `MORSE_ENDPOINT` are always excluded as well.
+ *   production API host (`api.amundai.com`) and `AMUND_ENDPOINT` are always
+ *   excluded as well.
  */
 export function enableHttpCapture(
   opts: { endpoint?: string; extraExcludedHosts?: string[] } = {},

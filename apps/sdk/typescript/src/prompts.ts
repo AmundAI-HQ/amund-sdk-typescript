@@ -4,7 +4,7 @@
  * Deliberately thin: one GET, typed result, typed errors. No retry, no
  * fallback. Linking the active run is done by the caller (`index.ts`, UP-09). An
  * in-memory cache exists but is OFF unless `cacheTtlSeconds` is passed. Mirrors the Python SDK's
- * `morse_ai.get_prompt`.
+ * `amund.get_prompt`.
  */
 
 /** Timeout for the single fetch request, in ms. */

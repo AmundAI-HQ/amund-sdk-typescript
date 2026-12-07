@@ -1,7 +1,7 @@
 /**
  * W3-L integration tests for `src/langgraph/index.ts`.
  *
- * End-to-end exercises of the composed `MorseCallbackHandler`:
+ * End-to-end exercises of the composed `AmundCallbackHandler`:
  *   - registers all four chain/llm/tool/streaming surfaces on a single
  *     instance,
  *   - emits the expected chain + llm + tool spans across the canonical
@@ -16,7 +16,7 @@
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { MorseCallbackHandler } from "../../../src/langgraph/index";
+import { AmundCallbackHandler } from "../../../src/langgraph/index";
 import { _resetForTesting, getLastTrace, runAsync } from "../../../src/_internal/tracing";
 
 import {
@@ -56,9 +56,9 @@ beforeEach(() => {
 /*  Surface                                                                  */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler (composed) — surface", () => {
+describe("AmundCallbackHandler (composed) — surface", () => {
   it("exposes the full BaseCallbackHandler method surface on the instance", () => {
-    const h = new MorseCallbackHandler();
+    const h = new AmundCallbackHandler();
     expect(typeof h.name).toBe("string");
     expect(typeof h.handleChainStart).toBe("function");
     expect(typeof h.handleChainEnd).toBe("function");
@@ -78,10 +78,10 @@ describe("MorseCallbackHandler (composed) — surface", () => {
 /*  Happy path: chain + llm + tool spans with parent linkage                 */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler (composed) — happy path", () => {
+describe("AmundCallbackHandler (composed) — happy path", () => {
   it("emits 1 chain + 1 llm + 1 tool span on the canonical happy path", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       await replayHappyPath(handler);
     });
     const spans = adapterSpans();
@@ -105,7 +105,7 @@ describe("MorseCallbackHandler (composed) — happy path", () => {
 
   it("captures token usage from llmOutput.tokenUsage on the llm span", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       await replayHappyPath(handler);
     });
     const llm = adapterSpans().find((s) => s.type === "llm")!;
@@ -116,7 +116,7 @@ describe("MorseCallbackHandler (composed) — happy path", () => {
 
   it("captures tool input + output summaries on the tool span", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       await replayHappyPath(handler);
     });
     const tool = adapterSpans().find((s) => s.type === "tool")!;
@@ -126,7 +126,7 @@ describe("MorseCallbackHandler (composed) — happy path", () => {
 
   it("links llm + tool spans under the chain span via parent_span_id", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       await replayHappyPath(handler);
     });
     const spans = adapterSpans();
@@ -143,10 +143,10 @@ describe("MorseCallbackHandler (composed) — happy path", () => {
 /*  Nested chains                                                            */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler (composed) — nested chains", () => {
+describe("AmundCallbackHandler (composed) — nested chains", () => {
   it("emits 2 chain spans with child.parent_span_id === parent.span_id", async () => {
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       await replayNestedChains(handler);
     });
     const spans = adapterSpans();
@@ -163,11 +163,11 @@ describe("MorseCallbackHandler (composed) — nested chains", () => {
 /*  Streaming tokens                                                         */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler (composed) — streaming tokens", () => {
+describe("AmundCallbackHandler (composed) — streaming tokens", () => {
   it("aggregates 50 streamed tokens onto a single llm span (NO per-token spans)", async () => {
     const N = 50;
     await runAsync({ agentName: "outer" }, async () => {
-      const handler = new MorseCallbackHandler();
+      const handler = new AmundCallbackHandler();
       await replayStreamingTokens(handler, N);
     });
     const spans = adapterSpans();
@@ -184,12 +184,12 @@ describe("MorseCallbackHandler (composed) — streaming tokens", () => {
 /*  Multi-instance state isolation                                           */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler (composed) — state isolation", () => {
+describe("AmundCallbackHandler (composed) — state isolation", () => {
   it("two handler instances do not share llm/tool/chain state", async () => {
     // First handler: full happy path. Second handler in a fresh trace:
     // streaming run. Each instance must drive only its own spans.
     await runAsync({ agentName: "outer-1" }, async () => {
-      const a = new MorseCallbackHandler();
+      const a = new AmundCallbackHandler();
       await replayHappyPath(a);
     });
     const firstSpans = adapterSpans();
@@ -199,7 +199,7 @@ describe("MorseCallbackHandler (composed) — state isolation", () => {
     _resetForTesting();
 
     await runAsync({ agentName: "outer-2" }, async () => {
-      const b = new MorseCallbackHandler();
+      const b = new AmundCallbackHandler();
       await replayStreamingTokens(b, 5);
     });
     const secondSpans = adapterSpans();
@@ -213,8 +213,8 @@ describe("MorseCallbackHandler (composed) — state isolation", () => {
 // AID-09: this suite pins the pre-0.7 (0.6.0) naming (chains as `agent` spans). The default
 // shape is covered in tests/agent-identity-*.test.ts.
 beforeAll(() => {
-  process.env.MORSE_AGENT_IDENTITY = "legacy";
+  process.env.AMUND_AGENT_IDENTITY = "legacy";
 });
 afterAll(() => {
-  delete process.env.MORSE_AGENT_IDENTITY;
+  delete process.env.AMUND_AGENT_IDENTITY;
 });

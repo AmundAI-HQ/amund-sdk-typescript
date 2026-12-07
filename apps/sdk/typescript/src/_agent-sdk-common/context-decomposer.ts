@@ -15,7 +15,7 @@
  * OpenAI-chat-format messages — which covers plain OpenAI chat completions,
  * LangChain, and LangGraph after message flattening — this module is the
  * canonical decomposer, mirroring the Python side's module boundary
- * (`morse_ai.context.decomposer` is called from both `adapters/openai.py`
+ * (`amund.context.decomposer` is called from both `adapters/openai.py`
  * and `adapters/langgraph.py`).
  *
  * Source tag mapping (mirrors the backend `SegmentSource` enum and the

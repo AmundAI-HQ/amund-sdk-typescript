@@ -34,7 +34,7 @@ function stubProvider(): { provider: TracerProvider; started: string[] } {
 }
 
 describe("gateTracerProvider", () => {
-  it("creates no span outside a Morse trace (no orphan root)", () => {
+  it("creates no span outside a Amund trace (no orphan root)", () => {
     // @spec: INFRACAP-03
     const { provider, started } = stubProvider();
     const tracer = gateTracerProvider(provider, "db").getTracer("pg");

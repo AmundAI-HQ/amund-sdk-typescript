@@ -90,7 +90,7 @@ export interface FullInstrumentationResult<C extends ClaudeSDKClientLike> {
   dispose: () => void;
 }
 
-const FULL_WRAP_SENTINEL = Symbol.for("morse.anthropic-agent-sdk.full-wrapped");
+const FULL_WRAP_SENTINEL = Symbol.for("amund.anthropic-agent-sdk.full-wrapped");
 
 interface FullWrappedMarker {
   [FULL_WRAP_SENTINEL]?: FullInstrumentationResult<ClaudeSDKClientLike>;

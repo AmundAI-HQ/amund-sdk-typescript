@@ -58,7 +58,7 @@
  * `DETECT_ONLY_TARGETS` entry pointing at `createTracedVercelAI()`. The
  * `openai-agents`, `langgraph`, and `anthropic-agent-sdk` TS adapters are
  * per-instance only (`wrapRunnerWithFullInstrumentation(runner)`, `new
- * MorseCallbackHandler()`, `wrapClaudeAgentSDKWithFullInstrumentation(
+ * AmundCallbackHandler()`, `wrapClaudeAgentSDKWithFullInstrumentation(
  * client)`) — there is no global hook point to patch without the
  * customer's own `Runner` / `ClaudeSDKClient` instance in hand. Auto-detect
  * still DETECTS these (a one-time informational log pointing at the manual
@@ -122,7 +122,7 @@ const FULL_INSTALL_TARGETS: Record<string, FullInstallTarget> = {
 const DETECT_ONLY_TARGETS: Record<string, string> = {
   "@openai/agents": "wrapRunnerWithFullInstrumentation(runner) from '@amundai/sdk/openai-agents'",
   "@langchain/langgraph":
-    "new MorseCallbackHandler() from '@amundai/sdk/langgraph', passed via { callbacks: [...] }",
+    "new AmundCallbackHandler() from '@amundai/sdk/langgraph', passed via { callbacks: [...] }",
   // MHQ-936: same shape as `ai` below. The package exports a top-level
   // `query` that is read-only and non-configurable, so it cannot be patched
   // in place; and it has no client class to patch a prototype on

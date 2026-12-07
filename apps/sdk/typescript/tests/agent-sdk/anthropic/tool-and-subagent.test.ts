@@ -60,7 +60,7 @@ beforeEach(() => {
 describe("instrumentTools — regular tool spans", () => {
   it("emits one tool span for a single non-Task tool_use/tool_result pair", async () => {
     const client = new FakeClaudeSDKClient({
-      tools: [{ name: "web_search", input: { q: "morse" }, output: "ok" }],
+      tools: [{ name: "web_search", input: { q: "amund" }, output: "ok" }],
     });
     const { spans } = await runInstrumented(client);
     expect(spans).toHaveLength(1);

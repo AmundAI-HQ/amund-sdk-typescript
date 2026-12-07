@@ -103,7 +103,7 @@ describe("createLlmAndToolHandlers — input_data/output_data + framework (MHQ-8
     ]);
   });
 
-  it("stamps morse_ai.framework=langgraph — the cross-language label, not langgraph-js", async () => {
+  it("stamps amund.framework=langgraph — the cross-language label, not langgraph-js", async () => {
     const state = freshState();
     const h = createLlmAndToolHandlers(state);
     await runAsync({ agentName: "test-agent" }, async () => {
@@ -111,7 +111,7 @@ describe("createLlmAndToolHandlers — input_data/output_data + framework (MHQ-8
       await h.handleLLMEnd?.({}, "run-f");
     });
     const entry = getLastTrace() as unknown as { resource?: Record<string, unknown> };
-    expect(entry.resource).toMatchObject({ "morse_ai.framework": "langgraph" });
+    expect(entry.resource).toMatchObject({ "amund.framework": "langgraph" });
   });
 });
 

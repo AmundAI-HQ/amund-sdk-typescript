@@ -144,15 +144,15 @@ describe("BatchTransport quota state (TQE-04 / MHQ-749)", () => {
       limit_count: 5000,
       plan_id: "free",
       period_start: "2026-07-01T00:00:00+00:00",
-      upgrade_url: "https://app.morseai.dev/billing",
-      sample_rate_url: "https://app.morseai.dev/billing/usage/breakdown",
+      upgrade_url: "https://app.amundai.com/billing",
+      sample_rate_url: "https://app.amundai.com/billing/usage/breakdown",
     };
     const fetchImpl = vi.fn(async () =>
       jsonResponse(429, eventLimitBody, {
         "Retry-After": "1",
-        "X-Morse-Quota-Limit": "5000",
-        "X-Morse-Quota-Remaining": "0",
-        "X-Morse-Quota-Reset": "1754006400",
+        "X-Amund-Quota-Limit": "5000",
+        "X-Amund-Quota-Remaining": "0",
+        "X-Amund-Quota-Reset": "1754006400",
       }),
     ) as unknown as typeof fetch;
 
@@ -177,7 +177,7 @@ describe("BatchTransport quota state (TQE-04 / MHQ-749)", () => {
     expect(state?.limitCount).toBe(5000);
     expect(state?.planId).toBe("free");
     expect(state?.periodStart).toBe("2026-07-01T00:00:00+00:00");
-    expect(state?.upgradeUrl).toBe("https://app.morseai.dev/billing");
+    expect(state?.upgradeUrl).toBe("https://app.amundai.com/billing");
     expect(state?.quotaLimit).toBe(5000);
     expect(state?.quotaRemaining).toBe(0);
     expect(state?.quotaReset).toBe(1754006400);

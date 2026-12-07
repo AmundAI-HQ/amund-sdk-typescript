@@ -1,7 +1,7 @@
 # Standalone template: copy to .github/workflows/release-typescript.yml.
 # Rebind registry trusted publishers to this repository before enabling Actions.
 # Release tag pushes/dispatches require founder approval of the reviewed release.
-name: Release — TypeScript SDK (@amundai/sdk + @morsehq-dev/sdk shim)
+name: Release — TypeScript SDK (@amundai/sdk)
 
 # MHQ-65 — tag-triggered release pipeline for the TypeScript SDK.
 # See engineering/SDK_PUBLISHING.md §5 for the full design writeup.
@@ -29,27 +29,16 @@ name: Release — TypeScript SDK (@amundai/sdk + @morsehq-dev/sdk shim)
 # and npm CLI >= 11.5.1 / Node >= 22.14.0 on the publish job specifically
 # (the rest of the monorepo's CI stays on Node 20 — unaffected).
 #
-# Two packages are published per release, at the SAME version (Amund rebrand,
-# founder decision 2026-11-25):
+# One package is published per release: @amundai/sdk from apps/sdk/typescript.
+# The in-repo package.json name IS the published name. The tarball is produced
+# by `pnpm pack` in the build job, installed and imported from a scratch project
+# by scripts/smoke-packed.mjs, and then that exact file is published.
 #
-#   - @amundai/sdk        apps/sdk/typescript — the SDK. The in-repo package.json
-#                       name IS the published name; there is no rename step any
-#                       more (through 0.8.0 this workflow rewrote "@morsehq/sdk"
-#                       to "@morsehq-dev/sdk" on the runner).
-#   - @morsehq-dev/sdk  apps/sdk/typescript/compat/morsehq-dev-sdk — a thin
-#                       compatibility shim that re-exports every @amundai/sdk
-#                       entry point and depends on exactly this @amundai/sdk
-#                       version, so existing installs keep working.
+# The pre-rebrand compatibility package gets no release from 0.10.0 on; its
+# already-published versions stay on the registry (deprecated there).
 #
-# Both tarballs are produced by `pnpm pack` in the build job (which pins the
-# shim's "workspace:*" dependency to the exact version), installed and imported
-# from a scratch project by scripts/smoke-packed.mjs, and then those exact
-# files are published. @amundai/sdk is published first: the shim's dependency
-# must exist on the registry before the shim does.
-#
-# Each package needs its own npm Trusted Publisher entry (repo + this workflow
-# file + environment). @morsehq-dev/sdk already has one; @amundai/sdk needs one
-# created under the npm org `amundai` before the first tag.
+# @amundai/sdk needs its npm Trusted Publisher entry (repo + this workflow
+# file + environment) under the npm org `amundai`.
 
 on:
   push:
@@ -100,14 +89,9 @@ jobs:
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#sdk-ts-v}"
           FILE_VERSION="$(node -p "require('./package.json').version")"
-          SHIM_VERSION="$(node -p "require('./compat/morsehq-dev-sdk/package.json').version")"
 
           if [ "$TAG_VERSION" != "$FILE_VERSION" ]; then
             echo "::error::Tag version ($TAG_VERSION) does not match package.json version ($FILE_VERSION) at this commit. Bump and commit the version before tagging."
-            exit 1
-          fi
-          if [ "$SHIM_VERSION" != "$FILE_VERSION" ]; then
-            echo "::error::@morsehq-dev/sdk shim version ($SHIM_VERSION) does not match @amundai/sdk ($FILE_VERSION). Run 'node scripts/build.mjs --write' in compat/morsehq-dev-sdk and commit."
             exit 1
           fi
 
@@ -123,7 +107,7 @@ jobs:
           echo "version=$FILE_VERSION" >> "$GITHUB_OUTPUT"
           echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
           echo "dist_tag=$DIST_TAG" >> "$GITHUB_OUTPUT"
-          echo "Releasing @amundai/sdk + @morsehq-dev/sdk $FILE_VERSION on the $CHANNEL channel (dist-tag: $DIST_TAG)"
+          echo "Releasing @amundai/sdk $FILE_VERSION on the $CHANNEL channel (dist-tag: $DIST_TAG)"
 
   build-and-test:
     name: Build + test
@@ -156,33 +140,27 @@ jobs:
       - name: Build
         run: pnpm --filter @amundai/sdk build
 
-      - name: Build + test @morsehq-dev/sdk shim
-        run: |
-          pnpm --filter @morsehq-dev/sdk build
-          pnpm --filter @morsehq-dev/sdk test
-
       # Publishing a browser bundle that imports node built-ins breaks every
       # downstream consumer's bundler, and an npm version cannot be unpublished
       # after 72h — so this gates the release, not just CI.
       - name: Check browser bundle has no Node-only imports
         run: node scripts/check-sdk-browser-bundle.mjs
 
-      - name: Pack both packages
+      - name: Pack the package
         working-directory: ${{ env.WORKING_DIR }}
         run: |
           node scripts/pack-published.mjs --no-build --out "$GITHUB_WORKSPACE/packed"
           ls -l "$GITHUB_WORKSPACE/packed"
 
-      # Install the exact tarballs into a scratch project and import every
-      # subpath of both packages (ESM + CJS + types) before anything is published.
-      - name: Smoke-test the packed tarballs
+      # Install the exact tarball into a scratch project and import every
+      # subpath (ESM + CJS + types) before anything is published.
+      - name: Smoke-test the packed tarball
         working-directory: ${{ env.WORKING_DIR }}
         env:
           VERSION: ${{ needs.determine-channel.outputs.version }}
         run: |
           node scripts/smoke-packed.mjs \
-            "$GITHUB_WORKSPACE/packed/amundai-sdk-${VERSION}.tgz" \
-            "$GITHUB_WORKSPACE/packed/morsehq-dev-sdk-${VERSION}.tgz"
+            "$GITHUB_WORKSPACE/packed/amundai-sdk-${VERSION}.tgz"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -233,11 +211,10 @@ jobs:
       # npm OIDC requires a GitHub-hosted runner. Public source repositories
       # receive automatic provenance; private source repositories do not.
       #
-      # Order matters: the shim depends on exactly @amundai/sdk@$VERSION. A
-      # package version that is already on the registry is skipped rather than
-      # failed, so a re-run after a partial publish (SDK out, shim not) finishes
-      # the job instead of dead-ending on "cannot publish over" errors.
-      - name: Publish @amundai/sdk, then the @morsehq-dev/sdk shim
+      # A version that is already on the registry is skipped rather than
+      # failed, so a re-run finishes the job instead of dead-ending on
+      # "cannot publish over" errors.
+      - name: Publish @amundai/sdk
         working-directory: publish-dir
         run: |
           publish() {
@@ -249,4 +226,3 @@ jobs:
             npm publish "./${tarball}" --tag "$NPM_DIST_TAG" --access public
           }
           publish "@amundai/sdk" "amundai-sdk-${VERSION}.tgz"
-          publish "@morsehq-dev/sdk" "morsehq-dev-sdk-${VERSION}.tgz"

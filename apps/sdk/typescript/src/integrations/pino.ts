@@ -1,5 +1,5 @@
 /**
- * Phase 12.5 Tier 1.2 stretch — minimal pino transport for Amund (formerly Morse).
+ * Phase 12.5 Tier 1.2 stretch — minimal pino transport for Amund.
  *
  * Forwards pino log records through `amund.log()`, which batches
  * them onto the existing telemetry transport and ships them to the
@@ -10,13 +10,13 @@
  *
  * ```ts
  * import pino from "pino";
- * import { morsePinoDestination } from "@amundai/sdk/integrations/pino";
+ * import { amundPinoDestination } from "@amundai/sdk/integrations/pino";
  *
  * const logger = pino(
  *   { level: "info" },
  *   pino.multistream([
  *     { stream: process.stdout },
- *     { stream: morsePinoDestination() },
+ *     { stream: amundPinoDestination() },
  *   ]),
  * );
  *
@@ -86,7 +86,7 @@ function pickAttributes(record: Record<string, unknown>): Record<string, unknown
  * Forward one parsed pino record through `amund.log()`. Exported
  * for callers building their own destination wrappers (e.g., the Worker
  * transport recipe). Customer code should usually wire
- * `morsePinoDestination()` instead.
+ * `amundPinoDestination()` instead.
  *
  * @internal but exported for advanced use
  */
@@ -111,7 +111,7 @@ export function forwardPinoRecord(record: Record<string, unknown>): void {
  * is silently dropped (we never throw from the customer's logger
  * pipeline — same non-invasive guarantee the rest of the SDK provides).
  */
-export function morsePinoDestination(): Writable {
+export function amundPinoDestination(): Writable {
   let buffer = "";
 
   return new Writable({

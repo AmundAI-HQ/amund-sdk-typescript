@@ -2,7 +2,7 @@
  * Dogfood: generic LangChain JS adapter (`@amundai/sdk/langchain`).
  *
  * Runs a tiny real `ChatOpenAI` call through `@langchain/core` with a
- * `MorseCallbackHandler` attached, sends the trace to Amund dev, prints
+ * `AmundCallbackHandler` attached, sends the trace to Amund dev, prints
  * the trace id, exits.
  *
  * Required env:
@@ -15,7 +15,7 @@
  */
 
 import { runAsync, getLastTrace } from "../src/_internal/tracing";
-import { MorseCallbackHandler } from "../src/langchain";
+import { AmundCallbackHandler } from "../src/langchain";
 import { requireEnv, runDogfood } from "./_common";
 
 interface QueryResult {
@@ -42,7 +42,7 @@ async function main(): Promise<QueryResult> {
   const { ChatOpenAI } = openaiMod;
   const llm = new ChatOpenAI({ model, apiKey: process.env.OPENAI_API_KEY });
 
-  const handler = new MorseCallbackHandler({ agentName: "dogfood-langchain" });
+  const handler = new AmundCallbackHandler({ agentName: "dogfood-langchain" });
 
   let outcome = "completed";
   try {

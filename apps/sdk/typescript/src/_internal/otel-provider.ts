@@ -113,7 +113,7 @@ import { redactString, type RedactionConfig } from "./redaction";
 import { SDK_VERSION } from "./transport";
 import { otelSpanIdFor } from "./span-ids";
 
-const INSTRUMENTATION_NAME = "morse-typescript";
+const INSTRUMENTATION_NAME = "amund-typescript";
 export const DEFAULT_MAX_FIELD_BYTES = 65536;
 export const TRUNCATION_MARKER = "…[truncated]";
 
@@ -572,7 +572,7 @@ class ResultCapturingExporter implements SpanExporter {
 }
 
 /** Preserve the IDs already propagated to live DB instrumentation. */
-class MorseIdGenerator extends RandomIdGenerator {
+class AmundIdGenerator extends RandomIdGenerator {
   nextSpanId: string | undefined;
 
   private readonly randomIds = new RandomIdGenerator();
@@ -587,7 +587,7 @@ export class OtelEngine {
   recorder: RecordingSpanExporter | null = null;
   maxFieldBytes: number = DEFAULT_MAX_FIELD_BYTES;
   private exitHookRegistered = false;
-  readonly idGenerator = new MorseIdGenerator();
+  readonly idGenerator = new AmundIdGenerator();
 
   /**
    * (Re)build the provider. Mirrors Python's `_Client.__init__` semantics:
@@ -729,7 +729,7 @@ export class OtelEngine {
         // the plain drop warning; the raw exporter error is debug-only.
         reportSwallowed(
           err,
-          "morse.otel_provider.force_flush",
+          "amund.otel_provider.force_flush",
           isAuthError(err) || isNetworkError(err),
         );
       }
@@ -870,13 +870,13 @@ function spanDictToOtelAttributes(
     const agent = traceDict.agent;
     if (typeof agent === "string" && agent) attrs["amund.agent"] = agent;
     // AID-01/AID-04: how the name was resolved, and the run() label. Server reads
-    // `amund.app` into trace metadata `morse_app`; `amund.identity_source` -> `identity_source`.
+    // `amund.app` into trace metadata `amund_app`; `amund.identity_source` -> `identity_source`.
     const traceMeta = traceDict.metadata as Record<string, unknown> | undefined;
     if (typeof traceMeta?.identity_source === "string") {
       attrs["amund.identity_source"] = traceMeta.identity_source;
     }
-    if (typeof traceMeta?.morse_app === "string" && traceMeta.morse_app) {
-      attrs["amund.app"] = traceMeta.morse_app;
+    if (typeof traceMeta?.amund_app === "string" && traceMeta.amund_app) {
+      attrs["amund.app"] = traceMeta.amund_app;
     }
     const threadId = traceDict.thread_id;
     if (threadId !== undefined && threadId !== null) attrs["amund.thread_id"] = String(threadId);
@@ -896,9 +896,9 @@ function spanDictToOtelAttributes(
       attrs["amund.outcome.success"] = Boolean(success);
     const outcome = traceDict.outcome;
     if (outcome !== undefined && outcome !== null) attrs["amund.outcome.label"] = String(outcome);
-    const framework = resourceDict["morse_ai.framework"];
+    const framework = resourceDict["amund.framework"];
     if (typeof framework === "string" && framework) attrs["amund.framework"] = framework;
-    const source = resourceDict["morse_ai.source"];
+    const source = resourceDict["amund.source"];
     if (typeof source === "string" && source) attrs["amund.source"] = source;
     // ATTR-01: one `amund.record_key.<type>` attribute per key. Types were
     // lower-cased and validated when set, so the attribute name is safe.
@@ -910,7 +910,7 @@ function spanDictToOtelAttributes(
     if (typeof agentVersion === "string" && agentVersion) {
       attrs["amund.agent_version"] = agentVersion;
     }
-    // H2-C5 (harness-telemetry v1): `amund.harness.*` on the root span. No `morse.harness.*`.
+    // H2-C5 (harness-telemetry v1): `amund.harness.*` on the root span.
     const hh = traceDict.harness_hash;
     if (typeof hh === "string" && hh) {
       attrs["amund.harness.hash"] = hh;
@@ -1090,7 +1090,7 @@ export function emitTraceEntry(entry: TraceEntryLike): void {
       otelSpan.end(endTime);
     } catch (err) {
       // Never break the host app — mirrors Python's blanket except+debug-log.
-      reportSwallowed(err, "morse.otel_provider.shutdown");
+      reportSwallowed(err, "amund.otel_provider.shutdown");
     }
   }
 }

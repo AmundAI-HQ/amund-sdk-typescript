@@ -9,8 +9,7 @@
  *
  * They are accepted on `init()` (client default) and on `run()` (per trace, wins
  * field by field). They travel as `harness_*` keys on the JSON trace payload and
- * as `amund.harness.*` attributes on the OTLP root span. There is no
- * `morse.harness.*` alias.
+ * as `amund.harness.*` attributes on the OTLP root span.
  *
  * Validation never throws into the host app:
  *   - an invalid scalar is dropped, with one warning per kind per process;

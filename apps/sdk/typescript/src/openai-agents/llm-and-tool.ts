@@ -80,7 +80,7 @@ export function installLlmAndToolInstrumentation(
       });
       if (handle !== null) llmStack.push(handle);
     },
-    { fingerprint: "morse.openai-agents.llm_call_start" },
+    { fingerprint: "amund.openai-agents.llm_call_start" },
   );
 
   const onLlmEnd = absorbErrorsSync(
@@ -123,7 +123,7 @@ export function installLlmAndToolInstrumentation(
       }
       handle.end();
     },
-    { fingerprint: "morse.openai-agents.llm_call_end" },
+    { fingerprint: "amund.openai-agents.llm_call_end" },
   );
 
   const onToolStart = absorbErrorsSync(
@@ -143,7 +143,7 @@ export function installLlmAndToolInstrumentation(
       });
       if (handle !== null) toolStack.push(handle);
     },
-    { fingerprint: "morse.openai-agents.tool_call_start" },
+    { fingerprint: "amund.openai-agents.tool_call_start" },
   );
 
   const onToolEnd = absorbErrorsSync(
@@ -174,7 +174,7 @@ export function installLlmAndToolInstrumentation(
         handle.end();
       }
     },
-    { fingerprint: "morse.openai-agents.tool_call_end" },
+    { fingerprint: "amund.openai-agents.tool_call_end" },
   );
 
   // Register on typed channels.

@@ -11,7 +11,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import {
   isOpenAiWrapped,
   wrapOpenAI,
@@ -50,13 +50,13 @@ const baseResponse = (
 });
 
 beforeEach(() => {
-  morse._resetForTesting();
-  process.env.MORSE_API_KEY = "av_x"; // pragma: allowlist secret
+  amund._resetForTesting();
+  process.env.AMUND_API_KEY = "av_x"; // pragma: allowlist secret
 });
 
 afterEach(() => {
-  morse._resetForTesting();
-  delete process.env.MORSE_API_KEY;
+  amund._resetForTesting();
+  delete process.env.AMUND_API_KEY;
 });
 
 /* ------------------------------------------------------------------------ */
@@ -65,7 +65,7 @@ afterEach(() => {
 
 describe("wrapOpenAI — adds llm span with context_segments", () => {
   it("adds llm span carrying context_segments to the active trace state", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
 
     const client = makeFakeClient(() => baseResponse());
     const wrapped = wrapOpenAI(client);
@@ -83,7 +83,7 @@ describe("wrapOpenAI — adds llm span with context_segments", () => {
     await new Promise((r) => setTimeout(r, 10));
 
     expect(client._create).toHaveBeenCalledTimes(1);
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     expect(last).not.toBeNull();
     const spans = last!.spans;
     const llm = spans.find((s) => s.type === "llm") as Record<string, unknown> | undefined;
@@ -100,7 +100,7 @@ describe("wrapOpenAI — adds llm span with context_segments", () => {
   });
 
   it("tools array present → tool_descriptions segment with tool_count attr", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const client = makeFakeClient(() => baseResponse("gpt-4o"));
     const wrapped = wrapOpenAI(client);
 
@@ -111,7 +111,7 @@ describe("wrapOpenAI — adds llm span with context_segments", () => {
     });
     await new Promise((r) => setTimeout(r, 10));
 
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     const llm = last!.spans.find((s) => s.type === "llm") as Record<string, unknown>;
     const segments = llm.context_segments as Array<Record<string, unknown>>;
     const toolSeg = segments.find((s) => s.source === "tool_descriptions");
@@ -120,7 +120,7 @@ describe("wrapOpenAI — adds llm span with context_segments", () => {
   });
 
   it("tool role message emits a tool_observation segment", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const client = makeFakeClient(() => baseResponse());
     const wrapped = wrapOpenAI(client);
 
@@ -135,7 +135,7 @@ describe("wrapOpenAI — adds llm span with context_segments", () => {
     });
     await new Promise((r) => setTimeout(r, 10));
 
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     const llm = last!.spans.find((s) => s.type === "llm") as Record<string, unknown>;
     const segments = llm.context_segments as Array<Record<string, unknown>>;
     const obs = segments.filter((s) => s.source === "tool_observation");
@@ -150,7 +150,7 @@ describe("wrapOpenAI — adds llm span with context_segments", () => {
 
 describe("wrapOpenAI — token/cost extraction", () => {
   it("surfaces model, input_tokens, output_tokens, total_tokens, cost_usd", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const client = makeFakeClient(() => baseResponse("gpt-4o", 25, 10));
     const wrapped = wrapOpenAI(client);
 
@@ -160,7 +160,7 @@ describe("wrapOpenAI — token/cost extraction", () => {
     });
     await new Promise((r) => setTimeout(r, 10));
 
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     const llm = last!.spans.find((s) => s.type === "llm") as Record<string, unknown>;
     expect(llm.model).toBe("gpt-4o");
     expect(llm.input_tokens).toBe(25);
@@ -184,7 +184,7 @@ describe("wrapOpenAI — idempotent + non-invasive", () => {
   });
 
   it("propagates the underlying call's return value verbatim", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const client = makeFakeClient(() => ({
       id: "chatcmpl_xyz",
       model: "gpt-4o-mini",
@@ -201,11 +201,11 @@ describe("wrapOpenAI — idempotent + non-invasive", () => {
   });
 
   it("emits one llm span per call when run inside an existing trace", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const client = makeFakeClient(() => baseResponse());
     const wrapped = wrapOpenAI(client);
 
-    await morse.runTraced({ agentName: "outer-agent" }, async () => {
+    await amund.runTraced({ agentName: "outer-agent" }, async () => {
       await wrapped.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [{ role: "user", content: "first" }],
@@ -217,7 +217,7 @@ describe("wrapOpenAI — idempotent + non-invasive", () => {
       return null;
     });
 
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     const llmSpans = last!.spans.filter((s) => s.type === "llm");
     expect(llmSpans).toHaveLength(2);
   });
@@ -229,7 +229,7 @@ describe("wrapOpenAI — idempotent + non-invasive", () => {
 
 describe("wrapOpenAI — error path", () => {
   it("re-raises the underlying error unchanged and marks the span failed", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const error = new Error("rate limited");
     const client: OpenAiClientLike = {
       chat: {
@@ -250,7 +250,7 @@ describe("wrapOpenAI — error path", () => {
     ).rejects.toThrow("rate limited");
 
     await new Promise((r) => setTimeout(r, 10));
-    const last = morse._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
     expect(last).not.toBeNull();
     const llm = last!.spans.find((s) => s.type === "llm") as Record<string, unknown> | undefined;
     expect(llm).toBeDefined();
@@ -289,13 +289,13 @@ const responsesBody = (over: AnyRecord = {}): AnyRecord => ({
 
 async function lastLlm(): Promise<AnyRecord> {
   await new Promise((r) => setTimeout(r, 10));
-  const last = morse._getLastTraceForTesting() as { spans: AnyRecord[] } | null;
+  const last = amund._getLastTraceForTesting() as { spans: AnyRecord[] } | null;
   return last!.spans.find((s) => s.type === "llm") as AnyRecord;
 }
 
 describe("wrapOpenAI — responses.create", () => {
   it("emits an openai.responses.create llm span with model, tokens and cost (string input)", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const client = makeResponsesClient(responsesBody());
     const wrapped = wrapOpenAI(client);
 
@@ -317,7 +317,7 @@ describe("wrapOpenAI — responses.create", () => {
   });
 
   it("list input keeps role-bearing items and skips others", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const wrapped = wrapOpenAI(makeResponsesClient(responsesBody()));
     await wrapped.responses!.create({
       model: "gpt-4o-mini",
@@ -337,7 +337,7 @@ describe("wrapOpenAI — responses.create", () => {
   });
 
   it("instructions become a leading system message", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const wrapped = wrapOpenAI(makeResponsesClient(responsesBody()));
     await wrapped.responses!.create({
       model: "gpt-4o-mini",
@@ -356,7 +356,7 @@ describe("wrapOpenAI — responses.create", () => {
   });
 
   it("captures function_call output items as [tool_call:name] args", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const wrapped = wrapOpenAI(
       makeResponsesClient(
         responsesBody({
@@ -376,7 +376,7 @@ describe("wrapOpenAI — responses.create", () => {
   });
 
   it("maps cached and reasoning tokens", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const wrapped = wrapOpenAI(
       makeResponsesClient(
         responsesBody({
@@ -397,7 +397,7 @@ describe("wrapOpenAI — responses.create", () => {
   });
 
   it("re-raises the underlying error and marks the span failed", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const client = makeResponsesClient(async () => {
       throw new Error("responses boom");
     });
@@ -411,7 +411,7 @@ describe("wrapOpenAI — responses.create", () => {
   });
 
   it("a client without `responses` keeps working", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const client = makeFakeClient(() => baseResponse());
     const wrapped = wrapOpenAI(client);
     expect((wrapped as AnyRecord).responses).toBeUndefined();
@@ -424,21 +424,21 @@ describe("wrapOpenAI — responses.create", () => {
   });
 
   it("double wrap is idempotent and records one span per call", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const client = makeResponsesClient(responsesBody());
     const w1 = wrapOpenAI(client);
     const w2 = wrapOpenAI(w1);
     expect(w2).toBe(w1);
-    await morse.runTraced({ agentName: "outer" }, async () => {
+    await amund.runTraced({ agentName: "outer" }, async () => {
       await w2.responses!.create({ model: "gpt-4o-mini", input: "hi" });
       return null;
     });
-    const last = morse._getLastTraceForTesting() as { spans: AnyRecord[] } | null;
+    const last = amund._getLastTraceForTesting() as { spans: AnyRecord[] } | null;
     expect(last!.spans.filter((s) => s.type === "llm")).toHaveLength(1);
   });
 
   it("chat path is unaffected on a client that also has responses", async () => {
-    morse.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
     const client = makeResponsesClient(responsesBody());
     const wrapped = wrapOpenAI(client);
     await wrapped.chat.completions.create({

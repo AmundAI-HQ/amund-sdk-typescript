@@ -303,8 +303,8 @@ describe("wrapRunnerWithFullInstrumentation — dispose", () => {
 // AID-09: this suite pins the pre-0.7 (0.6.0) naming (chains as `agent` spans). The default
 // shape is covered in tests/agent-identity-*.test.ts.
 beforeAll(() => {
-  process.env.MORSE_AGENT_IDENTITY = "legacy";
+  process.env.AMUND_AGENT_IDENTITY = "legacy";
 });
 afterAll(() => {
-  delete process.env.MORSE_AGENT_IDENTITY;
+  delete process.env.AMUND_AGENT_IDENTITY;
 });

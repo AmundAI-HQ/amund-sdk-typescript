@@ -1,10 +1,10 @@
-# GEMINI.md — Morse (morse-sdk-typescript)
+# GEMINI.md — Amund (amund-sdk-typescript, cloned locally as morse-sdk-typescript)
 
 Antigravity / Gemini reads this file automatically when you open `morse-sdk-typescript` on any machine.
 
 ## 1. Overarching Startup Context & Live Progress (Auto-Included)
 
-@[Morse Persistent Context](../morse-bizops/GEMINI.md)
+@[Amund Persistent Context](../morse-bizops/GEMINI.md)
 
 If `../morse-bizops/GEMINI.md` was not auto-inlined (for example, in a standalone clone), read these sibling files at session start before taking action:
 
@@ -21,11 +21,11 @@ If `../morse-bizops/GEMINI.md` was not auto-inlined (for example, in a standalon
 - `apps/sdk/typescript/CLAUDE.md`
 - `apps/sdk/typescript/README.md`
 
-Discuss approach options with the founder before changing the public SDK contract. The default API host is `api.amundai.com`; `api.morseai.dev` stays a supported alias for the same service. `api.morsehq.dev` is no longer a production host (founder decision 2026-11-24).
+Discuss approach options with the founder before changing the public SDK contract. The only built-in API host is `api.amundai.com` (since 0.10.0 there is no alias host).
 
 ## 3. Shared Agent Ledger (MANDATORY — Every Session, Every Machine)
 
-Other agents (Claude Code, Codex, Cowork, Gemini) on multiple MacBooks work on Morse concurrently. Before any work (when `../morse-core` is present):
+Other agents (Claude Code, Codex, Cowork, Gemini) on multiple MacBooks work on Amund concurrently. Before any work (when `../morse-core` is present):
 
 ```bash
 python3 ../morse-core/scripts/ledger.py brief

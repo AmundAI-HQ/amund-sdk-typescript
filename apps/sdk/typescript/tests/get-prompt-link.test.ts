@@ -7,12 +7,12 @@
 import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { getEngine } from "../src/_internal/otel-provider";
 import { buildRedactionConfig } from "../src/_internal/redaction";
 import { _promptCacheTesting } from "../src/prompts";
 
-const BASE = "https://api.morse.test";
+const BASE = "https://api.amund.test";
 const BODY = {
   name: "triage",
   version: 3,
@@ -20,7 +20,7 @@ const BODY = {
   labels: ["production"],
   etag: '"abc"',
 };
-const ENV_KEYS = ["MORSE_API_KEY", "MORSE_ENDPOINT", "MORSE_DISABLED", "MORSE_LEGACY_TRANSPORT"];
+const ENV_KEYS = ["AMUND_API_KEY", "AMUND_ENDPOINT", "AMUND_DISABLED", "AMUND_LEGACY_TRANSPORT"];
 
 type PromptWire = { name: string; version?: number; span_id?: string; link_source?: string };
 
@@ -35,7 +35,7 @@ function replyPrompt(status: number, body?: unknown, headers: Record<string, str
 }
 
 function lastPrompts(): PromptWire[] {
-  const t = morse._getLastTraceForTesting() as { trace: { prompts?: PromptWire[] } } | null;
+  const t = amund._getLastTraceForTesting() as { trace: { prompts?: PromptWire[] } } | null;
   return t?.trace.prompts ?? [];
 }
 
@@ -46,11 +46,11 @@ function linkInfoLines(): string[] {
 }
 
 beforeEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
   _promptCacheTesting.reset();
   for (const k of ENV_KEYS) delete process.env[k];
-  process.env.MORSE_API_KEY = "mk_test_fake"; // pragma: allowlist secret
-  process.env.MORSE_ENDPOINT = `${BASE}/api/v1/traces/batch`;
+  process.env.AMUND_API_KEY = "mk_test_fake"; // pragma: allowlist secret
+  process.env.AMUND_ENDPOINT = `${BASE}/api/v1/traces/batch`;
   promptReplies = [];
   promptCalls = 0;
   vi.stubGlobal(
@@ -71,7 +71,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  morse._resetForTesting();
+  amund._resetForTesting();
   _promptCacheTesting.reset();
   for (const k of ENV_KEYS) delete process.env[k];
 });
@@ -80,8 +80,8 @@ describe("getPrompt links the active run (UP-09)", () => {
   it("links name@version with link_source fetch on a 200 inside a run", async () => {
     // @spec: UP-09
     replyPrompt(200, BODY);
-    await morse.runTraced({ agentName: "a" }, async () => {
-      await morse.getPrompt("triage");
+    await amund.runTraced({ agentName: "a" }, async () => {
+      await amund.getPrompt("triage");
       return null;
     });
     expect(lastPrompts()).toEqual([{ name: "triage", version: 3, link_source: "fetch" }]);
@@ -91,10 +91,10 @@ describe("getPrompt links the active run (UP-09)", () => {
     // @spec: UP-09
     replyPrompt(200, BODY);
     let spanId: string | undefined;
-    await morse.runTraced({ agentName: "a" }, async () => {
-      await morse.spanAsync({ name: "classify", type: "llm" }, async (h) => {
+    await amund.runTraced({ agentName: "a" }, async () => {
+      await amund.spanAsync({ name: "classify", type: "llm" }, async (h) => {
         spanId = (h as unknown as { span_id?: string; spanId?: string } | null)?.span_id;
-        await morse.getPrompt("triage");
+        await amund.getPrompt("triage");
       });
       return null;
     });
@@ -108,17 +108,17 @@ describe("getPrompt links the active run (UP-09)", () => {
   it("is a no-op with no active run, and still returns the prompt", async () => {
     // @spec: UP-09
     replyPrompt(200, BODY);
-    const prompt = await morse.getPrompt("triage");
+    const prompt = await amund.getPrompt("triage");
     expect(prompt).toMatchObject({ notModified: false, version: 3 });
-    expect(morse._getLastTraceForTesting()).toBeNull();
+    expect(amund._getLastTraceForTesting()).toBeNull();
     expect(linkInfoLines()).toHaveLength(0);
   });
 
   it("does not link with link:false", async () => {
     // @spec: UP-09
     replyPrompt(200, BODY);
-    await morse.runTraced({ agentName: "a" }, async () => {
-      await morse.getPrompt("triage", { link: false });
+    await amund.runTraced({ agentName: "a" }, async () => {
+      await amund.getPrompt("triage", { link: false });
       return null;
     });
     expect(lastPrompts()).toEqual([]);
@@ -128,9 +128,9 @@ describe("getPrompt links the active run (UP-09)", () => {
   it("links the run active at CALL time on an SDK cache hit (no request)", async () => {
     // @spec: UP-09
     replyPrompt(200, BODY);
-    await morse.getPrompt("triage", { cacheTtlSeconds: 60 }); // warm, outside any run
-    await morse.runTraced({ agentName: "second-run" }, async () => {
-      const again = await morse.getPrompt("triage", { cacheTtlSeconds: 60 });
+    await amund.getPrompt("triage", { cacheTtlSeconds: 60 }); // warm, outside any run
+    await amund.runTraced({ agentName: "second-run" }, async () => {
+      const again = await amund.getPrompt("triage", { cacheTtlSeconds: 60 });
       expect(again).toMatchObject({ notModified: false, version: 3 });
       return null;
     });
@@ -141,10 +141,10 @@ describe("getPrompt links the active run (UP-09)", () => {
   it("links a 304 from the SDK's own cached prompt when its etag matches", async () => {
     // @spec: UP-09
     replyPrompt(200, BODY);
-    await morse.getPrompt("triage", { cacheTtlSeconds: 60 });
+    await amund.getPrompt("triage", { cacheTtlSeconds: 60 });
     replyPrompt(304, undefined, { ETag: '"abc"' });
-    await morse.runTraced({ agentName: "a" }, async () => {
-      const r = await morse.getPrompt("triage", { ifNoneMatch: '"abc"' });
+    await amund.runTraced({ agentName: "a" }, async () => {
+      const r = await amund.getPrompt("triage", { ifNoneMatch: '"abc"' });
       expect(r).toEqual({ notModified: true, etag: '"abc"' });
       return null;
     });
@@ -154,8 +154,8 @@ describe("getPrompt links the active run (UP-09)", () => {
   it("links nothing on a 304 when the SDK holds no cached prompt", async () => {
     // @spec: UP-09
     replyPrompt(304, undefined, { ETag: '"abc"' });
-    await morse.runTraced({ agentName: "a" }, async () => {
-      const r = await morse.getPrompt("triage", { ifNoneMatch: '"abc"' });
+    await amund.runTraced({ agentName: "a" }, async () => {
+      const r = await amund.getPrompt("triage", { ifNoneMatch: '"abc"' });
       expect(r.notModified).toBe(true);
       return null;
     });
@@ -165,17 +165,17 @@ describe("getPrompt links the active run (UP-09)", () => {
   it("keeps ONE reference when setPrompt and getPrompt agree, tagged fetch (either order)", async () => {
     // @spec: UP-09
     replyPrompt(200, BODY);
-    await morse.runTraced({ agentName: "a" }, async () => {
-      morse.setPrompt("triage", 3);
-      await morse.getPrompt("triage");
+    await amund.runTraced({ agentName: "a" }, async () => {
+      amund.setPrompt("triage", 3);
+      await amund.getPrompt("triage");
       return null;
     });
     expect(lastPrompts()).toEqual([{ name: "triage", version: 3, link_source: "fetch" }]);
 
     replyPrompt(200, BODY);
-    await morse.runTraced({ agentName: "b" }, async () => {
-      await morse.getPrompt("triage");
-      morse.setPrompt("triage", 3);
+    await amund.runTraced({ agentName: "b" }, async () => {
+      await amund.getPrompt("triage");
+      amund.setPrompt("triage", 3);
       return null;
     });
     expect(lastPrompts()).toEqual([{ name: "triage", version: 3, link_source: "fetch" }]);
@@ -183,8 +183,8 @@ describe("getPrompt links the active run (UP-09)", () => {
 
   it("leaves a setPrompt-only reference without link_source", async () => {
     // @spec: UP-09
-    await morse.runTraced({ agentName: "a" }, async () => {
-      morse.setPrompt("triage", 3);
+    await amund.runTraced({ agentName: "a" }, async () => {
+      amund.setPrompt("triage", 3);
       return null;
     });
     expect(lastPrompts()).toEqual([{ name: "triage", version: 3 }]);
@@ -194,9 +194,9 @@ describe("getPrompt links the active run (UP-09)", () => {
     // @spec: UP-09
     replyPrompt(200, BODY);
     replyPrompt(200, BODY);
-    await morse.runTraced({ agentName: "a" }, async () => {
-      await morse.getPrompt("triage");
-      await morse.getPrompt("triage");
+    await amund.runTraced({ agentName: "a" }, async () => {
+      await amund.getPrompt("triage");
+      await amund.getPrompt("triage");
       return null;
     });
     const lines = linkInfoLines();
@@ -206,18 +206,18 @@ describe("getPrompt links the active run (UP-09)", () => {
 
   it("never throws when linking fails; errors from the fetch itself still propagate", async () => {
     // @spec: UP-09
-    morse.init({ apiKey: "mk_test_fake", endpoint: `${BASE}/api/v1/traces/batch` }); // pragma: allowlist secret
+    amund.init({ apiKey: "mk_test_fake", endpoint: `${BASE}/api/v1/traces/batch` }); // pragma: allowlist secret
     infoSpy.mockImplementation(() => {
       throw new Error("hostile console");
     });
     replyPrompt(200, BODY);
-    await morse.runTraced({ agentName: "a" }, async () => {
-      await expect(morse.getPrompt("triage")).resolves.toMatchObject({ version: 3 });
+    await amund.runTraced({ agentName: "a" }, async () => {
+      await expect(amund.getPrompt("triage")).resolves.toMatchObject({ version: 3 });
       return null;
     });
     replyPrompt(404);
-    await morse.runTraced({ agentName: "a" }, async () => {
-      await expect(morse.getPrompt("missing")).rejects.toThrow(/not found/i);
+    await amund.runTraced({ agentName: "a" }, async () => {
+      await expect(amund.getPrompt("missing")).rejects.toThrow(/not found/i);
       return null;
     });
   });
@@ -243,17 +243,17 @@ describe("OTLP wire (UP-09)", () => {
 
   it("sets amund.prompt.link_source=fetch for linked prompts only", async () => {
     // @spec: UP-09
-    morse.init({ apiKey: "mk_test_fake", endpoint: `${BASE}/api/v1/traces/batch` }); // pragma: allowlist secret
+    amund.init({ apiKey: "mk_test_fake", endpoint: `${BASE}/api/v1/traces/batch` }); // pragma: allowlist secret
     const engine = configureRecorder(); // after init, so the recorder replaces the real exporter
     replyPrompt(200, BODY);
     replyPrompt(200, { ...BODY, name: "router", version: 5, etag: '"r"' });
-    await morse.runTraced({ agentName: "otlp-link" }, async () => {
-      await morse.getPrompt("triage"); // trace-level -> root, fetch
-      await morse.spanAsync({ name: "declared-step", type: "llm" }, async () => {
-        morse.setPrompt("summarizer", 2); // declared, no link_source
+    await amund.runTraced({ agentName: "otlp-link" }, async () => {
+      await amund.getPrompt("triage"); // trace-level -> root, fetch
+      await amund.spanAsync({ name: "declared-step", type: "llm" }, async () => {
+        amund.setPrompt("summarizer", 2); // declared, no link_source
       });
-      await morse.spanAsync({ name: "route", type: "llm" }, async () => {
-        await morse.getPrompt("router"); // span-level, fetch
+      await amund.spanAsync({ name: "route", type: "llm" }, async () => {
+        await amund.getPrompt("router"); // span-level, fetch
       });
       return null;
     });

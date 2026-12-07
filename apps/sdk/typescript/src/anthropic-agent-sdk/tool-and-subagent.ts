@@ -203,7 +203,7 @@ export async function* instrumentTools(
       }
     } catch (err) {
       /* fall through to end */
-      reportSwallowed(err, "morse.anthropic_agent_sdk.tool_end");
+      reportSwallowed(err, "amund.anthropic_agent_sdk.tool_end");
     }
     if (isError) {
       safeCloseFailed(entry.handle, "tool error");

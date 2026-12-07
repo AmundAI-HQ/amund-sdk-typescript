@@ -38,9 +38,9 @@ import type { AgentLike, OpenAIAgentsModuleLike, RunResultLike, RunnerLike } fro
 /*  Module-level install sentinels                                           */
 /* ------------------------------------------------------------------------ */
 
-const WRAPPED_RUNNER = Symbol.for("morse.openai-agents.wrapped");
-const INSTALL_SENTINEL = Symbol.for("morse.openai-agents.installed");
-const ORIGINALS_SENTINEL = Symbol.for("morse.openai-agents.originals");
+const WRAPPED_RUNNER = Symbol.for("amund.openai-agents.wrapped");
+const INSTALL_SENTINEL = Symbol.for("amund.openai-agents.installed");
+const ORIGINALS_SENTINEL = Symbol.for("amund.openai-agents.originals");
 
 interface OriginalsBag {
   protoRun?: unknown;
@@ -172,7 +172,7 @@ export const instrumentOpenAIAgents: (
     (mod as InstalledModule)[INSTALL_SENTINEL] = true;
     return true;
   },
-  { fingerprint: "morse.adapters.openai-agents.install" },
+  { fingerprint: "amund.adapters.openai-agents.install" },
 );
 
 /**
@@ -194,7 +194,7 @@ export const uninstallOpenAIAgents: (openaiAgentsModule?: unknown) => void = abs
     mod[ORIGINALS_SENTINEL] = undefined;
     mod[INSTALL_SENTINEL] = false;
   },
-  { fingerprint: "morse.adapters.openai-agents.uninstall" },
+  { fingerprint: "amund.adapters.openai-agents.uninstall" },
 ) as (openaiAgentsModule?: unknown) => void;
 
 /** True when a wrapped OpenAI Agents `Runner` is passed in. */

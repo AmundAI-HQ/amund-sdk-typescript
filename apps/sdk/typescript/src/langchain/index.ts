@@ -6,10 +6,10 @@
  * MHQ-482: port of `apps/sdk/python/src/amund/adapters/langchain.py`.
  *
  * ```ts
- * import { MorseCallbackHandler } from "@amundai/sdk/langchain";
+ * import { AmundCallbackHandler } from "@amundai/sdk/langchain";
  * import * as amund from "@amundai/sdk";
  *
- * const handler = new MorseCallbackHandler({ agentName: "my-agent" });
+ * const handler = new AmundCallbackHandler({ agentName: "my-agent" });
  * await amund.run({ agentName: "my-agent" }, async () => {
  *   await chain.invoke(input, { callbacks: [handler] });
  * });
@@ -21,7 +21,7 @@
  */
 
 export {
-  MorseCallbackHandler,
+  AmundCallbackHandler,
   coerceStateValue,
   extractModel,
   extractOutputText,
@@ -29,7 +29,7 @@ export {
   getCallbackHandlerClass,
 } from "./callback-handler";
 
-export type { MorseCallbackHandlerOptions, TokenUsage } from "./callback-handler";
+export type { AmundCallbackHandlerOptions, TokenUsage } from "./callback-handler";
 
 export type {
   BaseMessageLike,

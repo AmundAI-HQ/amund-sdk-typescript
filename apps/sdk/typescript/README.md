@@ -2,18 +2,11 @@
 
 Unified observability for AI agents and infrastructure — Node backend, one SDK.
 
-> **Morse is now Amund.** This package was published as `@morsehq-dev/sdk` up
-> to 0.8.0. From the next release it is `@amundai/sdk`, and `@morsehq-dev/sdk` keeps
-> working, published at the same version as a thin compatibility package that re-exports `@amundai/sdk` (same module
-> instances, every subpath) and prints a one-time deprecation notice. To
-> migrate, swap the dependency and replace `@morsehq-dev/sdk` with `@amundai/sdk`
-> in your imports. Nothing else changes: the API, the `mhq_` key format and the
-> default endpoint are the same.
->
-> **Environment variables** are now `AMUND_*` (`AMUND_API_KEY`,
-> `AMUND_ENDPOINT`, …). Every `MORSE_*` name is still read as a fallback, so
-> existing deployments need no change; when both are set, `AMUND_*` wins (an
-> empty `AMUND_*` counts as unset).
+> **0.10.0 is a clean break from the pre-rebrand names.** Every public export,
+> environment variable, OTLP attribute, HTTP header and User-Agent uses the Amund
+> name only, with no aliases. Environment variables are `AMUND_*`
+> (`AMUND_API_KEY`, `AMUND_ENDPOINT`, …). Upgrading from an older release: see
+> the rename table in [CHANGELOG.md](CHANGELOG.md).
 
 **Requires Node.js 18.19+ or 20.6+.**
 
@@ -139,38 +132,37 @@ ENV AMUND_GIT_REVISION=$GIT_SHA
 `OTEL_RESOURCE_ATTRIBUTES=service.version=2.4.1`); there is no `init()` option for it.
 Both are detected once at `init()` and cached.
 
-## OTLP attribute names (Unreleased, track-only)
+## OTLP attribute names
 
-Spans and the resource are exported with `amund.*` attributes. The SDK emits these only (no
-`morse.*` copies); the server reads `amund.*` first and falls back to `morse.*` for older SDKs.
-`amund.harness.*` (below) is the same namespace.
+Spans and the resource are exported with `amund.*` attributes only. `amund.harness.*` (below) is
+the same namespace.
 
-| Old key (`morse.*`)          | New key (`amund.*`)          | Where         |
-| ---------------------------- | ---------------------------- | ------------- |
-| `morse.agent`                | `amund.agent`                | root span     |
-| `morse.agent_version`        | `amund.agent_version`        | root span     |
-| `morse.app`                  | `amund.app`                  | root span     |
-| `morse.identity_source`      | `amund.identity_source`      | root span     |
-| `morse.thread_id`            | `amund.thread_id`            | root span     |
-| `morse.user_id`              | `amund.user_id`              | root span     |
-| `morse.user_metadata`        | `amund.user_metadata`        | root span     |
-| `morse.outcome.success`      | `amund.outcome.success`      | root span     |
-| `morse.outcome.label`        | `amund.outcome.label`        | root span     |
-| `morse.framework`            | `amund.framework`            | root span     |
-| `morse.source`               | `amund.source`               | root span     |
-| `morse.record_key.<type>`    | `amund.record_key.<type>`    | root span     |
-| `morse.span_type`            | `amund.span_type`            | every span    |
-| `morse.cost_usd`             | `amund.cost_usd`             | span          |
-| `morse.input_data`           | `amund.input_data`           | span          |
-| `morse.output_data`          | `amund.output_data`          | span          |
-| `morse.context_segments`     | `amund.context_segments`     | span          |
-| `morse.metadata.<key>`       | `amund.metadata.<key>`       | span          |
-| `morse.prompt.name`          | `amund.prompt.name`          | span          |
-| `morse.prompt.version`       | `amund.prompt.version`       | span          |
-| `morse.prompt.link_source`   | `amund.prompt.link_source`   | span          |
-| `morse.error_message`        | `amund.error_message`        | span          |
-| `morse.exception_type`       | `amund.exception_type`       | span          |
-| `morse.process.service_name` | `amund.process.service_name` | OTLP resource |
+| Key                          | Where         |
+| ---------------------------- | ------------- |
+| `amund.agent`                | root span     |
+| `amund.agent_version`        | root span     |
+| `amund.app`                  | root span     |
+| `amund.identity_source`      | root span     |
+| `amund.thread_id`            | root span     |
+| `amund.user_id`              | root span     |
+| `amund.user_metadata`        | root span     |
+| `amund.outcome.success`      | root span     |
+| `amund.outcome.label`        | root span     |
+| `amund.framework`            | root span     |
+| `amund.source`               | root span     |
+| `amund.record_key.<type>`    | root span     |
+| `amund.span_type`            | every span    |
+| `amund.cost_usd`             | span          |
+| `amund.input_data`           | span          |
+| `amund.output_data`          | span          |
+| `amund.context_segments`     | span          |
+| `amund.metadata.<key>`       | span          |
+| `amund.prompt.name`          | span          |
+| `amund.prompt.version`       | span          |
+| `amund.prompt.link_source`   | span          |
+| `amund.error_message`        | span          |
+| `amund.exception_type`       | span          |
+| `amund.process.service_name` | OTLP resource |
 
 ## Harness identity (Unreleased, track-only)
 
@@ -332,30 +324,30 @@ dispose();
 
 ### `@amundai/sdk/langgraph` — LangGraph JS
 
-`MorseCallbackHandler`, a `BaseCallbackHandler` you pass via
+`AmundCallbackHandler`, a `BaseCallbackHandler` you pass via
 `callbacks`. Emits **agent** spans per chain (nested chains nest
 properly), **llm** + **tool** spans, and aggregates streaming tokens
 onto the parent llm span rather than emitting per-token spans.
 
 ```ts
-import { MorseCallbackHandler } from "@amundai/sdk/langgraph";
+import { AmundCallbackHandler } from "@amundai/sdk/langgraph";
 
-const handler = new MorseCallbackHandler();
+const handler = new AmundCallbackHandler();
 const result = await graph.invoke(input, { callbacks: [handler] });
 ```
 
 ### `@amundai/sdk/langchain` — plain LangChain (chains, LLMs, tools, retrievers)
 
-`MorseCallbackHandler` for `@langchain/core` outside a LangGraph graph
+`AmundCallbackHandler` for `@langchain/core` outside a LangGraph graph
 — a structural sibling of the `langgraph` adapter, not a subclass.
 Doesn't auto-create a trace when none is active; wrap the invocation in
 `amund.run()`.
 
 ```ts
-import { MorseCallbackHandler } from "@amundai/sdk/langchain";
+import { AmundCallbackHandler } from "@amundai/sdk/langchain";
 import * as amund from "@amundai/sdk";
 
-const handler = new MorseCallbackHandler({ agentName: "my-agent" });
+const handler = new AmundCallbackHandler({ agentName: "my-agent" });
 await amund.run({ agentName: "my-agent" }, async () => {
   await chain.invoke(input, { callbacks: [handler] });
 });
@@ -392,14 +384,14 @@ integration from [`@ai-sdk/otel`](https://www.npmjs.com/package/@ai-sdk/otel)
 import { generateText } from "ai";
 import { LegacyOpenTelemetry } from "@ai-sdk/otel";
 import * as amund from "@amundai/sdk";
-import { morseTelemetry } from "@amundai/sdk/vercel-ai";
+import { amundTelemetry } from "@amundai/sdk/vercel-ai";
 
 amund.init({ apiKey: process.env.AMUND_API_KEY });
 
 await generateText({
   model,
   prompt,
-  telemetry: morseTelemetry({
+  telemetry: amundTelemetry({
     integration: LegacyOpenTelemetry, // or OpenTelemetry (GenAI semconv names)
     functionId: "support-agent", // also names the agent for a root span
     threadId, // -> ai.telemetry.metadata.thread_id
@@ -417,7 +409,7 @@ await generateText({
 - Inside `amund.run()` the AI SDK spans join that trace.
 - Use this **or** `createTracedVercelAI()` for a given call, not both.
 - Need a bare tracer (for `new OpenTelemetry({ tracer, ...options })` or a
-  pre-v7 `ai`)? `morseTracer()` returns one.
+  pre-v7 `ai`)? `amundTracer()` returns one.
 
 ### `@amundai/sdk/integrations/pino` — pino log forwarding
 
@@ -425,11 +417,11 @@ Ship pino log lines to Amund, auto-correlated with the active trace.
 
 ```ts
 import pino from "pino";
-import { morsePinoDestination } from "@amundai/sdk/integrations/pino";
+import { amundPinoDestination } from "@amundai/sdk/integrations/pino";
 
 const logger = pino(
   { level: "info" },
-  pino.multistream([{ stream: process.stdout }, { stream: morsePinoDestination() }]),
+  pino.multistream([{ stream: process.stdout }, { stream: amundPinoDestination() }]),
 );
 ```
 
@@ -511,9 +503,8 @@ JSON-over-fetch batcher as an escape hatch during a migration window;
 you shouldn't need it. `track()`/`batchTrack()` are a lower-level,
 non-trace-shaped escape hatch of their own — prefer `record()`.
 
-Spans go to the Amund API at `https://api.amundai.com` by default. `https://api.morseai.dev`
-remains a supported alias for the same service. Set `AMUND_ENDPOINT` (or `init({ endpoint })`)
-to send elsewhere; the legacy `MORSE_ENDPOINT` name is still read.
+Spans go to the Amund API at `https://api.amundai.com` by default. Set `AMUND_ENDPOINT` (or
+`init({ endpoint })`) to send elsewhere.
 
 ## PII Redaction
 
@@ -566,14 +557,13 @@ This README stays a quickstart.
 
 ## Installing what a release ships (QA / dogfood)
 
-A release publishes two tarballs, both built by `pnpm pack`: `@amundai/sdk` and the
-`@morsehq-dev/sdk` compatibility shim (`compat/morsehq-dev-sdk/`). To test them
-exactly as a release publishes them:
+A release publishes one tarball, built by `pnpm pack`: `@amundai/sdk`. To test it
+exactly as a release publishes it:
 
 ```bash
-pnpm --filter @amundai/sdk pack:published          # builds both, packs, prints both tarball paths
+pnpm --filter @amundai/sdk pack:published          # builds, packs, prints the tarball path
 pnpm --filter @amundai/sdk pack:published --no-build --out /tmp/sdk-pack
-pnpm --filter @amundai/sdk smoke:packed            # install both into a temp project, import every subpath (ESM, CJS, types)
+pnpm --filter @amundai/sdk smoke:packed            # install into a temp project, import every subpath (ESM, CJS, types)
 npm install /path/to/amundai-sdk-X.Y.Z.tgz         # in a project outside the monorepo
 ```
 
@@ -582,7 +572,5 @@ Tarballs are written outside the source tree; `package.json` is never modified.
 ## Naming
 
 The npm package is `@amundai/sdk` (npm org `amundai`), and that is also the pnpm
-workspace name in this repo. `@morsehq-dev/sdk` is the pre-rebrand npm name
-(0.4.0 – 0.8.0); from the next release on it is published from `compat/morsehq-dev-sdk/` as a
-re-export shim at the same version. `@morsehq/sdk` was the old in-repo workspace
-name and was never published.
+workspace name in this repo. The pre-rebrand npm package gets no release from
+0.10.0 on; see [CHANGELOG.md](CHANGELOG.md) for the migration.

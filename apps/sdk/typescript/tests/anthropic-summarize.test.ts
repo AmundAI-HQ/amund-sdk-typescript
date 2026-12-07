@@ -19,7 +19,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import {
   extractAnthropicSegments,
   wrapAnthropic,
@@ -40,7 +40,7 @@ interface MockTransport {
 
 function installMockTransport(): MockTransport {
   const state: MockTransport = { events: [] };
-  morse._setTransportFactoryForTesting(
+  amund._setTransportFactoryForTesting(
     () =>
       ({
         track(event: unknown): boolean {
@@ -88,7 +88,7 @@ const summaryResponse = (
 // is the introspection point that stays wired up regardless of which
 // pipeline actually ships the trace (see `tracing.ts::sendTrace`).
 function spansFromLastEvent(): SpanData[] {
-  const last = morse._getLastTraceForTesting() as { spans: SpanData[] } | null;
+  const last = amund._getLastTraceForTesting() as { spans: SpanData[] } | null;
   expect(last).not.toBeNull();
   return last!.spans;
 }
@@ -110,13 +110,13 @@ function sdkContentHashOf(text: string): string {
 }
 
 beforeEach(() => {
-  morse._resetForTesting();
-  process.env.MORSE_API_KEY = "av_x";
+  amund._resetForTesting();
+  process.env.AMUND_API_KEY = "av_x";
 });
 
 afterEach(() => {
-  morse._resetForTesting();
-  delete process.env.MORSE_API_KEY;
+  amund._resetForTesting();
+  delete process.env.AMUND_API_KEY;
 });
 
 /* ------------------------------------------------------------------------ */
@@ -127,7 +127,7 @@ describe("wrapAnthropic — summarize: true (MEM-12)", () => {
   it("emits a sibling memory span alongside the LLM span", async () => {
     // @spec: MEM-12
     installMockTransport();
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
 
     const client = makeFakeClient(() => summaryResponse());
     const wrapped = wrapAnthropic(client, { summarize: true });
@@ -158,7 +158,7 @@ describe("wrapAnthropic — summarize: true (MEM-12)", () => {
   it("memory span's parent_span_id equals the LLM span's span_id", async () => {
     // @spec: MEM-12
     installMockTransport();
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const client = makeFakeClient(() => summaryResponse());
     const wrapped = wrapAnthropic(client, { summarize: true });
 
@@ -178,7 +178,7 @@ describe("wrapAnthropic — summarize: true (MEM-12)", () => {
   it("sets memory_op_type=consolidate + token count + content hash", async () => {
     // @spec: MEM-12
     installMockTransport();
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const client = makeFakeClient(() =>
       summaryResponse({ usage: { input_tokens: 5000, output_tokens: 200 } }),
     );
@@ -204,7 +204,7 @@ describe("wrapAnthropic — summarize: true (MEM-12)", () => {
   it("summarize=false (default) preserves CTX-08 behavior — no memory span", async () => {
     // @spec: MEM-12
     installMockTransport();
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const client = makeFakeClient(() => summaryResponse());
     // NOTE: no options, so summarize defaults to false.
     const wrapped = wrapAnthropic(client);
@@ -226,7 +226,7 @@ describe("wrapAnthropic — summarize: true (MEM-12)", () => {
   it("explicit summarize=false is identical to omitting the option", async () => {
     // @spec: MEM-12
     installMockTransport();
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const client = makeFakeClient(() => summaryResponse());
     const wrapped = wrapAnthropic(client, { summarize: false });
 
@@ -249,7 +249,7 @@ describe("wrapAnthropic — summarize: true (MEM-12)", () => {
 describe("wrapAnthropic — summarize safety", () => {
   it("response with empty content emits the empty-string SHA-256 — no crash", async () => {
     installMockTransport();
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const client = makeFakeClient(() => ({
       id: "msg_empty",
       model: "claude-haiku-4-5",
@@ -274,11 +274,11 @@ describe("wrapAnthropic — summarize safety", () => {
 
   it("inside an existing trace, the memory span lives in the same trace", async () => {
     installMockTransport();
-    morse.init({ apiKey: "av_x" });
+    amund.init({ apiKey: "av_x" });
     const client = makeFakeClient(() => summaryResponse());
     const wrapped = wrapAnthropic(client, { summarize: true });
 
-    await morse.runTraced({ agentName: "outer-agent" }, async () => {
+    await amund.runTraced({ agentName: "outer-agent" }, async () => {
       await wrapped.messages.create({
         model: "claude-haiku-4-5",
         max_tokens: 256,

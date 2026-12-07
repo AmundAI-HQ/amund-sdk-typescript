@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import {
   buildRedactionConfig,
   MANDATORY_PATTERNS,
@@ -30,10 +30,7 @@ import {
 import { type BatchTransport } from "../src/_internal/transport";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PARITY_CORPUS_PATH = resolve(
-  here,
-  "./fixtures/parity_corpus.json",
-);
+const PARITY_CORPUS_PATH = resolve(here, "./fixtures/parity_corpus.json");
 
 interface ParityRow {
   id: string;
@@ -70,16 +67,16 @@ function installMockTransport(): MockTransport {
       },
     } as unknown as BatchTransport;
   };
-  morse._setTransportFactoryForTesting(factory);
+  amund._setTransportFactoryForTesting(factory);
   return state;
 }
 
 beforeEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
 });
 
 afterEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
 });
 
 /* ------------------------------------------------------------------------ */
@@ -114,7 +111,7 @@ describe("redactString — pattern hits", () => {
     expect(out).toBe("token is [REDACTED:api_key] end");
   });
 
-  it("redacts an Morse av_ key", () => {
+  it("redacts an Amund av_ key", () => {
     // @spec: PHASE-6F-G02
     const out = redactString("av_fe9a2ea712345678abcdef0987654321", config);
     expect(out).toBe("[REDACTED:api_key]");
@@ -396,19 +393,19 @@ describe("init() — redaction validation", () => {
   it("throws when disabling jwt; no client constructed", () => {
     // @spec: PHASE-6F-G02
     expect(() =>
-      morse.init({
+      amund.init({
         apiKey: "av_test_123",
         redaction: { disabledPatterns: ["jwt"] },
       }),
     ).toThrow(/jwt/);
     // No singleton → flush is a silent no-op (returns undefined).
-    return morse.flush();
+    return amund.flush();
   });
 
   it("throws on uncompilable extra pattern", () => {
     // @spec: PHASE-6F-G02
     expect(() =>
-      morse.init({
+      amund.init({
         apiKey: "av_test_123",
         redaction: { extraPatterns: ["["] },
       }),
@@ -418,8 +415,8 @@ describe("init() — redaction validation", () => {
   it("track() with default redaction redacts api keys before transport", () => {
     // @spec: PHASE-6F-G02
     const transport = installMockTransport();
-    morse.init({ apiKey: "av_test_123" });
-    morse.track({
+    amund.init({ apiKey: "av_test_123" });
+    amund.track({
       agentId: "lead-qual",
       runData: {
         input: "use sk-proj-AbCdEf1234567890ghIjKlMnOpQrStUv now",
@@ -435,11 +432,11 @@ describe("init() — redaction validation", () => {
   it("track() with redaction.enabled=false emits raw values (server still applies floor)", () => {
     // @spec: PHASE-6F-G02
     const transport = installMockTransport();
-    morse.init({
+    amund.init({
       apiKey: "av_test_123",
       redaction: { enabled: false },
     });
-    morse.track({
+    amund.track({
       agentId: "lead-qual",
       runData: {
         input: "use sk-proj-AbCdEf1234567890ghIjKlMnOpQrStUv now",
@@ -456,11 +453,11 @@ describe("init() — redaction validation", () => {
     // alone stops at the dash, we widen the class to match the spec
     // scenario's intent of the whole token redacting to `[REDACTED:custom]`).
     const transport = installMockTransport();
-    morse.init({
+    amund.init({
       apiKey: "av_test_123",
       redaction: { extraPatterns: ["INTERNAL-[\\w-]+"] },
     });
-    morse.track({
+    amund.track({
       agentId: "lead-qual",
       runData: { msg: "INTERNAL-ABC-42 done" },
     });

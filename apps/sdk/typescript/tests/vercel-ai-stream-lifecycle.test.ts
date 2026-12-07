@@ -12,7 +12,7 @@ import { jsonSchema, simulateReadableStream, tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import { createTracedVercelAI } from "../src/vercel-ai/index";
 
 type Span = Record<string, unknown>;
@@ -61,14 +61,14 @@ function toolParts(): unknown[] {
 }
 
 function lastTrace(): Trace {
-  const t = morse._getLastTraceForTesting() as Trace | null;
+  const t = amund._getLastTraceForTesting() as Trace | null;
   expect(t).not.toBeNull();
   return t!;
 }
 
 async function waitForTrace(predicate: (t: Trace) => boolean): Promise<Trace> {
   for (let i = 0; i < 200; i++) {
-    const t = morse._getLastTraceForTesting() as Trace | null;
+    const t = amund._getLastTraceForTesting() as Trace | null;
     if (t && predicate(t)) return t;
     await new Promise((r) => setTimeout(r, 5));
   }
@@ -82,12 +82,12 @@ async function drain(stream: AsyncIterable<unknown>): Promise<string> {
 }
 
 beforeEach(() => {
-  morse._resetForTesting();
-  morse.init({ apiKey: "av_x", endpoint: "http://127.0.0.1:1/api/v1/traces/batch" }); // pragma: allowlist secret
+  amund._resetForTesting();
+  amund.init({ apiKey: "av_x", endpoint: "http://127.0.0.1:1/api/v1/traces/batch" }); // pragma: allowlist secret
 });
 
 afterEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
 });
 
 it("MHQ-1407: bare traced streamText records the llm span with tokens and cost", async () => {
@@ -111,11 +111,11 @@ it("MHQ-1407: run() around a streamed route keeps the trace open until the strea
   // @spec: MHQ-1407
   const { streamText } = await createTracedVercelAI({ aiModule: ai });
   // The route shape: run() returns the (unread) stream to the framework.
-  const result = (await morse.run({ agentName: "rag-chat" }, async () =>
+  const result = (await amund.run({ agentName: "rag-chat" }, async () =>
     streamText({ model: streamModel([textParts("Streamed")]), prompt: "hi" }),
   )) as { textStream: AsyncIterable<string> };
   // run() has returned; nothing has been read yet, so no trace is sent.
-  expect(morse._getLastTraceForTesting()).toBeNull();
+  expect(amund._getLastTraceForTesting()).toBeNull();
   expect(await drain(result.textStream)).toBe("Streamed");
   const t = await waitForTrace((tr) => tr.spans.some((s) => s.type === "llm"));
   expect(t.trace.agent).toBe("rag-chat");

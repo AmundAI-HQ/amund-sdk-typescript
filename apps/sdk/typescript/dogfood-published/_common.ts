@@ -3,15 +3,15 @@
  * Imports ONLY the public entrypoints of the npm-published @amundai/sdk —
  * no workspace source, no internal modules.
  */
-import * as morse from "@amundai/sdk";
+import * as amund from "@amundai/sdk";
 
-export const DEV_ENDPOINT_DEFAULT = "https://dev-api.morsehq.dev/api/v1/traces/batch";
+export const DEV_ENDPOINT_DEFAULT = "https://dev-api.amundai.com/api/v1/traces/batch";
 
-/** `name` is unprefixed (`"API_KEY"`): reads `AMUND_<name>`, then the pre-rebrand `MORSE_<name>`. */
+/** `name` is unprefixed (`"API_KEY"`): reads `AMUND_<name>`. */
 export function requireEnv(name: string): string {
-  const v = process.env[`AMUND_${name}`]?.trim() || process.env[`MORSE_${name}`];
+  const v = process.env[`AMUND_${name}`]?.trim();
   if (!v) {
-    console.error(`\nMissing env var: AMUND_${name} (or MORSE_${name})\n`);
+    console.error(`\nMissing env var: AMUND_${name}\n`);
     process.exit(2);
   }
   return v;
@@ -22,16 +22,15 @@ export async function runDogfood(
   body: () => Promise<{ outcome?: string }>,
 ): Promise<void> {
   const apiKey = requireEnv("API_KEY");
-  const endpoint =
-    process.env.AMUND_ENDPOINT?.trim() || process.env.MORSE_ENDPOINT || DEV_ENDPOINT_DEFAULT;
-  morse.init({ apiKey, endpoint, flushIntervalSeconds: 1 });
-  console.log(`\n[pub-e2e] ${serviceName}  sdk=${morse.version}  endpoint=${endpoint}`);
+  const endpoint = process.env.AMUND_ENDPOINT?.trim() || DEV_ENDPOINT_DEFAULT;
+  amund.init({ apiKey, endpoint, flushIntervalSeconds: 1 });
+  console.log(`\n[pub-e2e] ${serviceName}  sdk=${amund.version}  endpoint=${endpoint}`);
 
   const start = Date.now();
   let exitCode = 0;
   try {
     const result = await body();
-    const last = morse._getLastTraceForTesting() as {
+    const last = amund._getLastTraceForTesting() as {
       trace?: { trace_id?: string };
       spans?: Array<{ type?: string; name?: string; metadata?: Record<string, unknown> }>;
     } | null;
@@ -50,8 +49,8 @@ export async function runDogfood(
     exitCode = 1;
     console.error(`\n[pub-e2e FAIL ${serviceName}] ${String(err)}`);
   } finally {
-    await morse.flush();
-    await morse.shutdown();
+    await amund.flush();
+    await amund.shutdown();
   }
   process.exit(exitCode);
 }

@@ -3,7 +3,7 @@
  *
  * `otel-provider.browser.ts` replaces the Node-only OTLP pipeline in browser
  * bundles. The failure mode that matters is not a crash — it's the quiet one:
- * a customer's browser app initializes Morse, calls `run()`, sees no error,
+ * a customer's browser app initializes Amund, calls `run()`, sees no error,
  * and no trace ever arrives. MHQ-758 already cost this SDK one such silent
  * regression, so these tests assert the traces actually reach the transport.
  *

@@ -103,13 +103,13 @@ export interface TraceState {
   // Keys/values are always strings at the SDK boundary — mirrors Python's
   // `_TraceState.user_metadata`.
   userMetadata?: Record<string, string>;
-  // Per-trace override of the resource-level `morse_ai.source` tag. Wins
+  // Per-trace override of the resource-level `amund.source` tag. Wins
   // over the process-level `_source` when set — mirrors Python's
   // `_TraceState.source_override`.
   sourceOverride?: string;
   // MHQ-859: framework recorded by whichever adapter fired first inside
   // this trace (`_internal/active-framework.ts`). Lifted onto the trace
-  // resource as `morse_ai.framework` — mirrors Python's
+  // resource as `amund.framework` — mirrors Python's
   // `_TraceState.framework`. Absence is the signal; never defaulted.
   framework?: string;
   // INFRACAP-04: per-trace counters for default-on infra capture and the one
@@ -390,7 +390,7 @@ function redactSpanDict(
       const v = raw[k];
       out[k] = config.enabled && SPAN_REDACTABLE_FIELDS.has(k) ? redactValue(v, config) : v;
     } catch (err) {
-      report(err, { fingerprint: "morse.tracing.span_field_unreadable" });
+      report(err, { fingerprint: "amund.tracing.span_field_unreadable" });
       out[k] = "<unserializable>";
     }
   }
@@ -455,11 +455,11 @@ function buildTraceDict(
   if (state.prompts && state.prompts.length > 0) {
     trace.prompts = state.prompts.map((p) => ({ ...p }));
   }
-  // AID-01/AID-04: trace metadata keys `identity_source` and `morse_app` (Wave 1 contract).
+  // AID-01/AID-04: trace metadata keys `identity_source` and `amund_app` (Wave 1 contract).
   if (state.identitySource !== undefined || state.appName !== undefined) {
     trace.metadata = {
       ...(state.identitySource !== undefined ? { identity_source: state.identitySource } : {}),
-      ...(state.appName !== undefined ? { morse_app: state.appName } : {}),
+      ...(state.appName !== undefined ? { amund_app: state.appName } : {}),
     };
   }
 
@@ -482,8 +482,8 @@ function buildTraceDict(
   // Per-trace `sourceOverride` wins over the process-level `_source` —
   // mirrors Python's `_build_trace_dict`'s `effective_source = state.source_override or _source`.
   const effectiveSource = state.sourceOverride || _source;
-  // MHQ-859: `morse_ai.framework` rides the same resource envelope as
-  // `morse_ai.source` — both are per-trace values a process-wide OTel
+  // MHQ-859: `amund.framework` rides the same resource envelope as
+  // `amund.source` — both are per-trace values a process-wide OTel
   // Resource cannot express, and `otel-provider.ts` already lifts both onto
   // the root span as `amund.source` / `amund.framework`. Python has stamped the
   // framework since AGE-240; TS never did, so every TS trace landed with
@@ -492,11 +492,11 @@ function buildTraceDict(
   if (effectiveSource) {
     // Lift the source label onto the trace envelope so the backend can
     // route dogfood-emitter traces to the internal dashboards. Mirrors
-    // Python's `resource["morse_ai.source"]`.
-    resource["morse_ai.source"] = effectiveSource;
+    // Python's `resource["amund.source"]`.
+    resource["amund.source"] = effectiveSource;
   }
   if (state.framework) {
-    resource["morse_ai.framework"] = state.framework;
+    resource["amund.framework"] = state.framework;
   }
   // ATTR-06: process-level deployment identity, detected once at init().
   const gitRevision = getGitRevision();
@@ -614,7 +614,7 @@ export interface RunOptions extends HarnessOptions {
   userMetadata?: Record<string, unknown>;
   /**
    * INTERNAL USE ONLY — per-trace override for the resource-level
-   * `morse_ai.source` tag. Wins over the process-level source set at
+   * `amund.source` tag. Wins over the process-level source set at
    * `init({ source })`. Accepted values: `"copilot" | "investigator" |
    * "refagent" | "ui-bot"`; anything else is silently ignored and the
    * process-level source is used. Customer code should leave this unset.
@@ -692,7 +692,7 @@ function startTrace(opts: RunOptions): {
   if (opts.threadId !== undefined) state.threadId = opts.threadId;
   if (opts.userId !== undefined) state.userId = opts.userId;
   if (opts.userMetadata) {
-    state.userMetadata = coerceDims(opts.userMetadata, "morse.tracing.run.user_metadata");
+    state.userMetadata = coerceDims(opts.userMetadata, "amund.tracing.run.user_metadata");
   }
   // Validate against the same whitelist as `init({ source })` — an invalid
   // value falls through to whatever the process has set (never throws).
@@ -712,7 +712,7 @@ function startTrace(opts: RunOptions): {
     const harness = resolveTraceHarness(opts);
     if (harness !== undefined) state.harness = harness;
   } catch (err) {
-    report(err, { fingerprint: "morse.tracing.run.attribution" });
+    report(err, { fingerprint: "amund.tracing.run.attribution" });
   }
   const rootSpan: SpanData = {
     trace_id: traceId,
@@ -763,7 +763,7 @@ export function holdTraceOpen(): (() => void) | null {
           resume();
         }
       } catch (err) {
-        report(err, { fingerprint: "morse.tracing.release_hold" });
+        report(err, { fingerprint: "amund.tracing.release_hold" });
       }
     };
   } catch {
@@ -790,7 +790,7 @@ function endTrace(
     try {
       endTraceNow(state, rootSpan, startMono, threwError);
     } catch (err) {
-      report(err, { fingerprint: "morse.tracing.end_trace_deferred" });
+      report(err, { fingerprint: "amund.tracing.end_trace_deferred" });
     }
   };
   const timer = setTimeout(finish, TRACE_HOLD_MAX_MS);
@@ -832,7 +832,7 @@ function endTraceNow(
  *
  * A framework-native root outranks the service name and the entry script, so it
  * replaces them. `run("name")` outranks it as a label only: the name moves to
- * `appName` (`morse.app`) and the discovered root stays the agent, so the topology
+ * `appName` (`amund.app`) and the discovered root stays the agent, so the topology
  * keeps one root instead of forking a second agent above it. No-op in legacy mode.
  */
 function applyFrameworkRoot(state: TraceState, rootSpan: SpanData): void {
@@ -996,7 +996,7 @@ export async function runAsync<T>(
  *
  * Call once per request (e.g. in Express/Next.js middleware) to propagate
  * `customer_id`, `feature`, `env`, `team`, etc. to all child spans
- * automatically. Mirrors Python's `morse_ai.set_context(**dims)`.
+ * automatically. Mirrors Python's `amund.set_context(**dims)`.
  *
  *     amund.setContext({ customerId: request.customerId, feature: "doc-qa" });
  *
@@ -1009,7 +1009,7 @@ export function setContext(dims: Record<string, unknown>): void {
   const state = getActiveTraceState();
   if (state === null) return;
   if (state.userMetadata === undefined) state.userMetadata = {};
-  Object.assign(state.userMetadata, coerceDims(dims, "morse.tracing.set_context"));
+  Object.assign(state.userMetadata, coerceDims(dims, "amund.tracing.set_context"));
 }
 
 /**
@@ -1042,7 +1042,7 @@ export function linkRecord(keyType: string, keyValue: string | number): void {
     if (state.recordKeys === undefined) state.recordKeys = {};
     mergeRecordKeys(state.recordKeys, [[keyType, keyValue]]);
   } catch (err) {
-    report(err, { fingerprint: "morse.tracing.link_record" });
+    report(err, { fingerprint: "amund.tracing.link_record" });
   }
 }
 
@@ -1072,7 +1072,7 @@ export function setPrompt(name: string, version?: number | string): void {
     if (state.prompts === undefined) state.prompts = [];
     addPromptRef(state.prompts, ref);
   } catch (err) {
-    report(err, { fingerprint: "morse.tracing.set_prompt" });
+    report(err, { fingerprint: "amund.tracing.set_prompt" });
   }
 }
 
@@ -1097,7 +1097,7 @@ export function linkFetchedPrompt(name: string, version: number): boolean {
     addPromptRef(state.prompts, ref);
     return true;
   } catch (err) {
-    report(err, { fingerprint: "morse.tracing.link_fetched_prompt" });
+    report(err, { fingerprint: "amund.tracing.link_fetched_prompt" });
     return false;
   }
 }
@@ -1125,7 +1125,7 @@ export function adoptThreadId(value: unknown): void {
     const s = String(value);
     if (s !== "") state.threadId = s;
   } catch (err) {
-    report(err, { fingerprint: "morse.tracing.adopt_thread_id" });
+    report(err, { fingerprint: "amund.tracing.adopt_thread_id" });
   }
 }
 

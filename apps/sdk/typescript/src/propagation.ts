@@ -94,7 +94,7 @@ export function setPropagateDefault(value: boolean | undefined): void {
 }
 
 /**
- * False when `AMUND_PROPAGATE_TRACE_CONTEXT` (or `MORSE_PROPAGATE_TRACE_CONTEXT`) is
+ * False when `AMUND_PROPAGATE_TRACE_CONTEXT` is
  * `false`/`0`/`no`/`off`
  * or `init({ propagateTraceContext: false })` was called.
  */

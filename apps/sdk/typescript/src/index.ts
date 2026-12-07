@@ -1,5 +1,5 @@
 /**
- * `@amundai/sdk` — TypeScript SDK for Amund (formerly Morse) observability.
+ * `@amundai/sdk` — TypeScript SDK for Amund observability.
  *
  * V2 module-level singleton API:
  *
@@ -16,7 +16,7 @@
  * // Or call init() explicitly to override env-var resolution:
  * amund.init({
  *   apiKey: "mhq_xxx", // pragma: allowlist secret — placeholder, not a key
- *   endpoint: "https://api.amundai.com/api/v1/traces/batch", // the default; api.morseai.dev also works
+ *   endpoint: "https://api.amundai.com/api/v1/traces/batch", // the default
  *   flushIntervalSeconds: 2,
  * });
  * ```
@@ -177,7 +177,7 @@ export const version = SDK_VERSION;
 
 /** Options accepted by `init()`. Mirrors Python's `init(...)` kwargs. */
 export interface InitOptions extends HarnessOptions {
-  /** API key (starts with "mhq_"). Required if no `AMUND_API_KEY` (or `MORSE_API_KEY`) env var. */
+  /** API key (starts with "mhq_"). Required if no `AMUND_API_KEY` env var. */
   apiKey?: string;
   /** Full ingestion URL. Defaults to the production Railway endpoint. */
   endpoint?: string;
@@ -293,10 +293,7 @@ function warnIfKeyMalformed(apiKey: string): void {
   const problem = apiKeyShapeProblem(apiKey);
   if (problem === null) return;
   malformedKeyWarned = true;
-  logger(
-    "warn",
-    `amund: Amund API key looks malformed (${problem}). Check AMUND_API_KEY (or MORSE_API_KEY).`,
-  );
+  logger("warn", `amund: Amund API key looks malformed (${problem}). Check AMUND_API_KEY.`);
 }
 
 function resolveEndpoint(explicit?: string): string {
@@ -335,7 +332,7 @@ function buildSingleton(opts: InitOptions, redaction: RedactionConfig): Singleto
     if (!noApiKeyWarningEmitted) {
       logger(
         "warn",
-        "amund: not initialized — set AMUND_API_KEY (or MORSE_API_KEY) or call amund.init({ apiKey }) (this warning prints once per process; SDK calls are silent no-ops)",
+        "amund: not initialized — set AMUND_API_KEY or call amund.init({ apiKey }) (this warning prints once per process; SDK calls are silent no-ops)",
       );
       noApiKeyWarningEmitted = true;
     }
@@ -391,7 +388,7 @@ function buildSingleton(opts: InitOptions, redaction: RedactionConfig): Singleto
       serviceVersion: identity.serviceVersion,
     });
   } catch (err) {
-    report(err, { fingerprint: "morse.otel_provider.configure" });
+    report(err, { fingerprint: "amund.otel_provider.configure" });
   }
 
   // MHQ-482: zero-config adapter auto-detect (mirrors Python's
@@ -469,7 +466,7 @@ _setLogEnsureInitialized(() => {
  */
 export function init(options: InitOptions = {}): void {
   if (readIsDisabled()) {
-    logger("info", "amund: AMUND_DISABLED (or MORSE_DISABLED) is on — SDK is a no-op");
+    logger("info", "amund: AMUND_DISABLED is on — SDK is a no-op");
     return;
   }
   // Validate redaction options FIRST — must throw before we mutate any
@@ -485,7 +482,7 @@ export function init(options: InitOptions = {}): void {
     }
     singleton = buildSingleton(options, redaction);
   } catch (err) {
-    report(err, { fingerprint: "morse.init" });
+    report(err, { fingerprint: "amund.init" });
   }
 }
 
@@ -504,7 +501,7 @@ export const track = absorbErrorsSync(
     const redacted = redactValue(payload, state.redaction) as TelemetryEvent;
     state.transport.track(redacted);
   },
-  { fingerprint: "morse.track" },
+  { fingerprint: "amund.track" },
 );
 
 /** Submit multiple agent runs in bulk. Silently no-ops if uninitialised. */
@@ -517,7 +514,7 @@ export const batchTrack = absorbErrorsSync(
       state.transport.track(redacted);
     }
   },
-  { fingerprint: "morse.batch_track" },
+  { fingerprint: "amund.batch_track" },
 );
 
 /**
@@ -576,7 +573,7 @@ export const record = absorbErrorsSync(
     };
     _sendTrace(redacted);
   },
-  { fingerprint: "morse.record" },
+  { fingerprint: "amund.record" },
 );
 
 /**
@@ -623,7 +620,7 @@ export function runTraced<T>(
  * once per request (e.g. in middleware) to propagate `customerId`,
  * `feature`, `env`, `team`, etc. to all child spans downstream. Values are
  * coerced to strings. No-op outside an active trace — never throws.
- * Mirrors Python's `morse_ai.set_context(**dims)`.
+ * Mirrors Python's `amund.set_context(**dims)`.
  */
 export function setContext(dims: Record<string, unknown>): void {
   _setContext(dims);
@@ -633,7 +630,7 @@ export function setContext(dims: Record<string, unknown>): void {
  * Declare the outcome of the active trace — success plus an optional label.
  * Amund never guesses one: a trace without a declared outcome is stored with
  * `success` unset; a throw records `success: false`. No-op
- * outside an active trace. Mirrors Python's `morse_ai.set_outcome()`.
+ * outside an active trace. Mirrors Python's `amund.set_outcome()`.
  */
 export function setOutcome(success: boolean, outcome?: string): void {
   _setOutcome(success, outcome);
@@ -649,7 +646,7 @@ export function setOutcome(success: boolean, outcome?: string): void {
  * `^[a-z0-9][a-z0-9_.-]{0,63}$`; `keyValue` is a string or number of 1-256
  * characters. Invalid input is dropped, never thrown; at most 20 keys per
  * trace. Use opaque ids, not personal data. No-op outside an active trace.
- * Mirrors Python's `morse_ai.link_record()`.
+ * Mirrors Python's `amund.link_record()`.
  */
 export function linkRecord(keyType: string, keyValue: string | number): void {
   _linkRecord(keyType, keyValue);
@@ -661,7 +658,7 @@ export function linkRecord(keyType: string, keyValue: string | number): void {
  * optional: an integer >= 1, or a whole-number string such as `"3"` / `"v3"`
  * (anything else is dropped with a one-time warning, keeping the name). At most
  * 20 references per trace. No-op outside an active trace.
- * Mirrors Python's `morse_ai.set_prompt()`.
+ * Mirrors Python's `amund.set_prompt()`.
  */
 export function setPrompt(name: string, version?: number | string): void {
   _setPrompt(name, version);
@@ -709,7 +706,7 @@ export async function getPrompt(
   const state = ensureInitialized();
   if (state === null) {
     throw new PromptError(
-      "amund: not initialized — set AMUND_API_KEY (or MORSE_API_KEY) or call amund.init({ apiKey }) before getPrompt()",
+      "amund: not initialized — set AMUND_API_KEY or call amund.init({ apiKey }) before getPrompt()",
     );
   }
   const result = await fetchPromptCached(state.endpoint, state.apiKey, name, options);
@@ -773,7 +770,7 @@ export const flush = absorbErrorsAsync(
       await getOtelEngine().flush();
     }
   },
-  { fingerprint: "morse.flush" },
+  { fingerprint: "amund.flush" },
 );
 
 /**
@@ -785,7 +782,7 @@ export const flush = absorbErrorsAsync(
  * transport parses the response and stores it. This function exposes
  * that state so host applications can alert on quota exhaustion instead
  * of discovering it from missing telemetry. Mirrors Python's
- * `morse_ai.quota_state()`.
+ * `amund.quota_state()`.
  *
  * Returns `null` when the SDK is uninitialized or no 429 has been
  * observed. The object includes at least `kind` (`"event_limit"`,
@@ -798,7 +795,7 @@ export const quotaState = absorbErrorsSync(
     if (singleton === null) return null;
     return _getQuotaState();
   },
-  { fingerprint: "morse.quota_state" },
+  { fingerprint: "amund.quota_state" },
 );
 
 /** Flush and stop the background transport. Call on app exit. */
@@ -824,7 +821,7 @@ export const shutdown = absorbErrorsAsync(
       setTransport(null);
     }
   },
-  { fingerprint: "morse.shutdown" },
+  { fingerprint: "amund.shutdown" },
 );
 
 /* ------------------------------------------------------------------------ */

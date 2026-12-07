@@ -1,11 +1,11 @@
 /**
- * `@amundai/sdk/langgraph` — `MorseCallbackHandler` (W2-L.1).
+ * `@amundai/sdk/langgraph` — `AmundCallbackHandler` (W2-L.1).
  *
  * The handler is registered by LangGraph users via:
  *
  * ```ts
- * import { MorseCallbackHandler } from "@amundai/sdk/langgraph";
- * await app.invoke(input, { callbacks: [new MorseCallbackHandler()] });
+ * import { AmundCallbackHandler } from "@amundai/sdk/langgraph";
+ * await app.invoke(input, { callbacks: [new AmundCallbackHandler()] });
  * ```
  *
  * LangGraph type-checks handlers structurally (by method presence on the
@@ -44,7 +44,7 @@ import type {
 /*  Public surface                                                           */
 /* ------------------------------------------------------------------------ */
 
-export interface MorseCallbackHandlerOptions {
+export interface AmundCallbackHandlerOptions {
   /**
    * Override the agent name on the outer chain span. Falls back, in order,
    * to: `runName` (LangGraph-supplied per-invocation name), `chain.name`
@@ -54,7 +54,7 @@ export interface MorseCallbackHandlerOptions {
 }
 
 const ADAPTER = "langgraph-js";
-const HANDLER_NAME = "morse_callback_handler";
+const HANDLER_NAME = "amund_callback_handler";
 const DEFAULT_AGENT_NAME_FALLBACK = "langgraph-agent";
 
 /**
@@ -66,7 +66,7 @@ const DEFAULT_AGENT_NAME_FALLBACK = "langgraph-agent";
  * need that (rare; `instanceof` checks in custom middleware) should obtain
  * the class via `getCallbackHandlerClass()` instead.
  */
-export class MorseCallbackHandler implements CallbackHandlerSurface {
+export class AmundCallbackHandler implements CallbackHandlerSurface {
   /** Required by LangGraph's `BaseCallbackHandler` interface. */
   public readonly name: string = HANDLER_NAME;
 
@@ -75,7 +75,7 @@ export class MorseCallbackHandler implements CallbackHandlerSurface {
   /** Open chain spans, keyed by LangGraph `runId`. */
   private readonly chainSpans: Map<string, SpanHandle> = new Map();
 
-  constructor(options?: MorseCallbackHandlerOptions) {
+  constructor(options?: AmundCallbackHandlerOptions) {
     this.defaultAgentName = options?.defaultAgentName;
   }
 
@@ -145,7 +145,7 @@ export class MorseCallbackHandler implements CallbackHandlerSurface {
 /* ------------------------------------------------------------------------ */
 
 const _handleChainStartImpl: (
-  self: MorseCallbackHandler,
+  self: AmundCallbackHandler,
   chain: SerializedLike | undefined,
   runId: string,
   runName: string | undefined,
@@ -153,7 +153,7 @@ const _handleChainStartImpl: (
   parentRunId?: string,
 ) => void = absorbErrorsSync(
   (
-    self: MorseCallbackHandler,
+    self: AmundCallbackHandler,
     chain: SerializedLike | undefined,
     runId: string,
     runName: string | undefined,
@@ -183,9 +183,9 @@ const _handleChainStartImpl: (
     // identity reaches a callback handler.
     if (metadata) adoptThreadId(metadata.thread_id ?? metadata.threadId);
   },
-  { fingerprint: "morse.langgraph.handleChainStart" },
+  { fingerprint: "amund.langgraph.handleChainStart" },
 ) as (
-  self: MorseCallbackHandler,
+  self: AmundCallbackHandler,
   chain: SerializedLike | undefined,
   runId: string,
   runName: string | undefined,
@@ -193,22 +193,22 @@ const _handleChainStartImpl: (
   parentRunId?: string,
 ) => void;
 
-const _handleChainEndImpl: (self: MorseCallbackHandler, runId: string) => void = absorbErrorsSync(
-  (self: MorseCallbackHandler, runId: string) => {
+const _handleChainEndImpl: (self: AmundCallbackHandler, runId: string) => void = absorbErrorsSync(
+  (self: AmundCallbackHandler, runId: string) => {
     const handle = self._takeSpan(runId);
     if (handle) handle.end();
   },
-  { fingerprint: "morse.langgraph.handleChainEnd" },
-) as (self: MorseCallbackHandler, runId: string) => void;
+  { fingerprint: "amund.langgraph.handleChainEnd" },
+) as (self: AmundCallbackHandler, runId: string) => void;
 
-const _handleChainErrorImpl: (self: MorseCallbackHandler, err: unknown, runId: string) => void =
+const _handleChainErrorImpl: (self: AmundCallbackHandler, err: unknown, runId: string) => void =
   absorbErrorsSync(
-    (self: MorseCallbackHandler, err: unknown, runId: string) => {
+    (self: AmundCallbackHandler, err: unknown, runId: string) => {
       const handle = self._takeSpan(runId);
       if (handle) handle.end(err ?? new Error("langgraph chain error"));
     },
-    { fingerprint: "morse.langgraph.handleChainError" },
-  ) as (self: MorseCallbackHandler, err: unknown, runId: string) => void;
+    { fingerprint: "amund.langgraph.handleChainError" },
+  ) as (self: AmundCallbackHandler, err: unknown, runId: string) => void;
 
 /* ------------------------------------------------------------------------ */
 /*  Optional peer-dep: real BaseCallbackHandler                              */
@@ -230,27 +230,27 @@ async function loadLangChainCoreCallbacks(): Promise<LangChainCoreCallbacksModul
 
 /**
  * Best-effort: if `@langchain/core/callbacks/base` is installed at runtime,
- * return an `MorseCallbackHandler`-shaped class whose prototype chain
+ * return an `AmundCallbackHandler`-shaped class whose prototype chain
  * includes the real `BaseCallbackHandler` (for users relying on
  * `instanceof BaseCallbackHandler` checks). Otherwise return the
- * duck-typed `MorseCallbackHandler` defined above.
+ * duck-typed `AmundCallbackHandler` defined above.
  */
-export async function getCallbackHandlerClass(): Promise<typeof MorseCallbackHandler> {
+export async function getCallbackHandlerClass(): Promise<typeof AmundCallbackHandler> {
   const mod = await loadLangChainCoreCallbacks();
   const Base = mod?.BaseCallbackHandler;
-  if (!Base) return MorseCallbackHandler;
+  if (!Base) return AmundCallbackHandler;
 
   // Build a subclass that mixes the real Base class into the prototype chain
   // while preserving the chain-span behavior. We do this lazily so that
   // simply importing this module does NOT require `@langchain/core`.
-  class MorseCallbackHandlerWithBase extends (Base as unknown as {
+  class AmundCallbackHandlerWithBase extends (Base as unknown as {
     new (...args: unknown[]): object;
   }) {
     public readonly name: string = HANDLER_NAME;
-    private readonly _av: MorseCallbackHandler;
-    constructor(options?: MorseCallbackHandlerOptions) {
+    private readonly _av: AmundCallbackHandler;
+    constructor(options?: AmundCallbackHandlerOptions) {
       super();
-      this._av = new MorseCallbackHandler(options);
+      this._av = new AmundCallbackHandler(options);
     }
     handleChainStart(
       chain: SerializedLike,
@@ -280,5 +280,5 @@ export async function getCallbackHandlerClass(): Promise<typeof MorseCallbackHan
       this._av.handleChainError(err, runId, parentRunId);
     }
   }
-  return MorseCallbackHandlerWithBase as unknown as typeof MorseCallbackHandler;
+  return AmundCallbackHandlerWithBase as unknown as typeof AmundCallbackHandler;
 }

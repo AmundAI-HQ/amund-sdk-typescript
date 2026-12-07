@@ -27,7 +27,7 @@
  * Attribute shape — no translation layer needed
  * ----------------------------------------------
  * Unlike `otel-provider.ts::emitTraceEntry` (which translates Amund's own
- * `SpanData` dicts into `morse.*`/`gen_ai.*`-namespaced OTel attributes because
+ * `SpanData` dicts into `amund.*`/`gen_ai.*`-namespaced OTel attributes because
  * THAT data has no OTel-native shape), these instrumentation packages
  * build real OTel spans directly and already emit the current stable OTel
  * semantic-convention DB attributes — `db.system.name`, `db.namespace`,

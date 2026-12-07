@@ -1,6 +1,6 @@
 {
   "name": "@amundai/sdk",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Amund SDK: unified observability for AI agents and infrastructure. One SDK.",
   "license": "MIT",
   "homepage": "https://amundai.com",
@@ -176,8 +176,8 @@
     "@langchain/core": "^1.2.5",
     "@langchain/langgraph": "^1.4.9",
     "@langchain/openai": "^0.3.0",
-    "@morsehq/config-eslint": "workspace:*",
-    "@morsehq/config-ts": "workspace:*",
+    "@amundai/config-eslint": "workspace:*",
+    "@amundai/config-ts": "workspace:*",
     "@openai/agents": "^0.2.1",
     "@types/better-sqlite3": "^7.6.13",
     "ai": "^7.0.55",

@@ -34,17 +34,17 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 
 function activeTrace(): unknown {
   return (
-    morse as unknown as { _getActiveTraceStateForTesting?: () => unknown }
+    amund as unknown as { _getActiveTraceStateForTesting?: () => unknown }
   )._getActiveTraceStateForTesting?.();
 }
 
 beforeEach(() => {
-  morse._resetForTesting();
-  delete process.env.MORSE_DISABLED;
+  amund._resetForTesting();
+  delete process.env.AMUND_DISABLED;
 });
 
 describe("MHQ-924 — async trace context", () => {
@@ -59,12 +59,12 @@ describe("MHQ-924 — async trace context", () => {
   });
 
   it("keeps the trace active across an await", async () => {
-    morse.init({ apiKey: "av_test" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_test" }); // pragma: allowlist secret
 
     let sync: unknown = null;
     let afterAwait: unknown = null;
 
-    await morse.run("ctx-test-agent", async () => {
+    await amund.run("ctx-test-agent", async () => {
       sync = activeTrace();
       await new Promise((r) => setTimeout(r, 5));
       afterAwait = activeTrace();
@@ -76,10 +76,10 @@ describe("MHQ-924 — async trace context", () => {
   });
 
   it("keeps context through nested awaits", async () => {
-    morse.init({ apiKey: "av_test" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_test" }); // pragma: allowlist secret
 
     let deepest: unknown = null;
-    await morse.run("ctx-nested-agent", async () => {
+    await amund.run("ctx-nested-agent", async () => {
       await new Promise((r) => setTimeout(r, 2));
       await (async () => {
         await new Promise((r) => setTimeout(r, 2));
@@ -94,16 +94,16 @@ describe("MHQ-924 — async trace context", () => {
   });
 
   it("does not leak context between two concurrent runs", async () => {
-    morse.init({ apiKey: "av_test" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_test" }); // pragma: allowlist secret
 
     const seen: Record<string, unknown> = {};
 
     await Promise.all([
-      morse.run("ctx-concurrent-a", async () => {
+      amund.run("ctx-concurrent-a", async () => {
         await new Promise((r) => setTimeout(r, 10));
         seen.a = activeTrace();
       }),
-      morse.run("ctx-concurrent-b", async () => {
+      amund.run("ctx-concurrent-b", async () => {
         await new Promise((r) => setTimeout(r, 2));
         seen.b = activeTrace();
       }),
@@ -122,17 +122,17 @@ describe("MHQ-924 — async trace context", () => {
 
   function spanNames(): string[] {
     const last = (
-      morse as unknown as { _getLastTraceForTesting?: () => unknown }
+      amund as unknown as { _getLastTraceForTesting?: () => unknown }
     )._getLastTraceForTesting?.() as { spans?: { name?: string }[] } | null;
     return (last?.spans ?? []).map((s) => s.name as string);
   }
 
   it("run() with an ASYNC callback keeps child spans", async () => {
-    morse.init({ apiKey: "av_test" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_test" }); // pragma: allowlist secret
 
-    await morse.run("run-async-agent", async () => {
+    await amund.run("run-async-agent", async () => {
       await new Promise((r) => setTimeout(r, 5));
-      await morse.spanAsync({ name: "kid-async", type: "tool" }, async () => {});
+      await amund.spanAsync({ name: "kid-async", type: "tool" }, async () => {});
     });
 
     // Pre-fix this was ["run-async-agent"] only: run() routed through the sync
@@ -142,27 +142,27 @@ describe("MHQ-924 — async trace context", () => {
   });
 
   it("run() with a SYNC callback is unchanged", () => {
-    morse.init({ apiKey: "av_test" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_test" }); // pragma: allowlist secret
 
-    morse.run("run-sync-agent", () => {
-      morse.span({ name: "kid-sync", type: "tool" }, () => {});
+    amund.run("run-sync-agent", () => {
+      amund.span({ name: "kid-sync", type: "tool" }, () => {});
     });
 
     expect(spanNames()).toEqual(expect.arrayContaining(["run-sync-agent", "kid-sync"]));
   });
 
   it("run() still records failure when an async body throws", async () => {
-    morse.init({ apiKey: "av_test" }); // pragma: allowlist secret
+    amund.init({ apiKey: "av_test" }); // pragma: allowlist secret
 
     await expect(
-      morse.run("run-throws-agent", async () => {
+      amund.run("run-throws-agent", async () => {
         await new Promise((r) => setTimeout(r, 2));
         throw new Error("boom");
       }),
     ).rejects.toThrow("boom");
 
     const last = (
-      morse as unknown as { _getLastTraceForTesting?: () => unknown }
+      amund as unknown as { _getLastTraceForTesting?: () => unknown }
     )._getLastTraceForTesting?.() as { trace?: Record<string, unknown> } | null;
     expect(last?.trace?.status).toBe("failed");
     expect(last?.trace?.error_message).toBe("boom");

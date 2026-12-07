@@ -171,7 +171,7 @@ export interface OpenAiClientLike {
 /*  Module-level sentinel                                                    */
 /* ------------------------------------------------------------------------ */
 
-const WRAPPED_CLIENT = Symbol.for("morse.openai.wrapped");
+const WRAPPED_CLIENT = Symbol.for("amund.openai.wrapped");
 
 /* ------------------------------------------------------------------------ */
 /*  Public API                                                               */
@@ -368,7 +368,7 @@ function fillSpan(
       : extractOpenAiOutputText(response?.choices);
     if (outputText !== undefined) span.output_data = { content: outputText };
   } catch (err) {
-    reportSwallowed(err, "morse.openai.fill_span");
+    reportSwallowed(err, "amund.openai.fill_span");
   }
 }
 

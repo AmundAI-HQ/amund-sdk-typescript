@@ -3,8 +3,8 @@
  *
  * Mirrors the granularity of the Python SDK's
  * `apps/sdk/python/tests/test_auto_detect.py`:
- *   - `morse.init()` / env-based lazy auto-init triggers `installAdapters()`
- *   - `MORSE_DISABLE_AUTO_DETECT=1` short-circuits the scan
+ *   - `amund.init()` / env-based lazy auto-init triggers `installAdapters()`
+ *   - `AMUND_DISABLE_AUTO_DETECT=1` short-circuits the scan
  *   - already-loaded target packages install immediately
  *   - not-yet-loaded target packages install lazily via the `require()` hook
  *   - repeated calls / repeated requires never double-install
@@ -26,7 +26,7 @@
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as morse from "../src/index";
+import * as amund from "../src/index";
 import {
   _internalsForTesting,
   _resetForTesting as _resetAutoDetectForTesting,
@@ -43,11 +43,11 @@ import { type BatchTransport } from "../src/_internal/transport";
 
 const nodeRequire = createRequire(import.meta.url);
 const FIXTURE_PATH = nodeRequire.resolve("./fixtures/fake-adapter-target.cjs");
-const MISSING_PACKAGE = "@morsehq/definitely-not-a-real-package-xyz";
+const MISSING_PACKAGE = "@amundai/definitely-not-a-real-package-xyz";
 
 function installMockTransport(): { events: unknown[] } {
   const state = { events: [] as unknown[] };
-  morse._setTransportFactoryForTesting(
+  amund._setTransportFactoryForTesting(
     () =>
       ({
         track(event: unknown): boolean {
@@ -78,19 +78,19 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 beforeEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
   _resetAutoDetectForTesting();
   _resetAnthropicInstallStateForTesting();
   evictFixtureFromCache();
-  delete process.env.MORSE_DISABLE_AUTO_DETECT;
+  delete process.env.AMUND_DISABLE_AUTO_DETECT;
 });
 
 afterEach(() => {
-  morse._resetForTesting();
+  amund._resetForTesting();
   _resetAutoDetectForTesting();
   _resetAnthropicInstallStateForTesting();
-  delete process.env.MORSE_DISABLE_AUTO_DETECT;
-  delete process.env.MORSE_API_KEY;
+  delete process.env.AMUND_DISABLE_AUTO_DETECT;
+  delete process.env.AMUND_API_KEY;
   // Restore the real target catalogues in case a test mutated them.
   for (const key of Object.keys(_internalsForTesting.FULL_INSTALL_TARGETS)) {
     if (key === FIXTURE_PATH) delete _internalsForTesting.FULL_INSTALL_TARGETS[key];
@@ -106,13 +106,13 @@ afterEach(() => {
 /* ------------------------------------------------------------------------ */
 
 describe("installAdapters — init() wiring", () => {
-  it("morse.init() triggers installAdapters() (fire-and-forget)", async () => {
+  it("amund.init() triggers installAdapters() (fire-and-forget)", async () => {
     installMockTransport();
     const install = vi.fn(async () => true);
     _internalsForTesting.FULL_INSTALL_TARGETS[FIXTURE_PATH] = { install };
     nodeRequire(FIXTURE_PATH); // already-loaded
 
-    morse.init({ apiKey: "mhq_test" }); // pragma: allowlist secret
+    amund.init({ apiKey: "mhq_test" }); // pragma: allowlist secret
     await flushMicrotasks();
 
     expect(install).toHaveBeenCalledTimes(1);
@@ -120,12 +120,12 @@ describe("installAdapters — init() wiring", () => {
 
   it("env-based lazy auto-init triggers installAdapters() too", async () => {
     installMockTransport();
-    process.env.MORSE_API_KEY = "mhq_env_test"; // pragma: allowlist secret
+    process.env.AMUND_API_KEY = "mhq_env_test"; // pragma: allowlist secret
     const install = vi.fn(async () => true);
     _internalsForTesting.FULL_INSTALL_TARGETS[FIXTURE_PATH] = { install };
     nodeRequire(FIXTURE_PATH);
 
-    morse.track({ agentId: "a", runData: {} }); // first public call auto-inits
+    amund.track({ agentId: "a", runData: {} }); // first public call auto-inits
     await flushMicrotasks();
 
     expect(install).toHaveBeenCalledTimes(1);
@@ -136,9 +136,9 @@ describe("installAdapters — init() wiring", () => {
 /*  Opt-out                                                                   */
 /* ------------------------------------------------------------------------ */
 
-describe("MORSE_DISABLE_AUTO_DETECT", () => {
+describe("AMUND_DISABLE_AUTO_DETECT", () => {
   it("short-circuits the scan — install() never called", async () => {
-    process.env.MORSE_DISABLE_AUTO_DETECT = "1";
+    process.env.AMUND_DISABLE_AUTO_DETECT = "1";
     const install = vi.fn(async () => true);
     _internalsForTesting.FULL_INSTALL_TARGETS[FIXTURE_PATH] = { install };
     nodeRequire(FIXTURE_PATH);
@@ -304,8 +304,8 @@ describe("auto-detect + manual wrap — no double instrumentation", () => {
 
   it("wrapAnthropic() on a client is a no-op once a global install is active", async () => {
     installMockTransport();
-    process.env.MORSE_API_KEY = "mhq_x"; // pragma: allowlist secret
-    morse.init({ apiKey: "mhq_x" }); // pragma: allowlist secret
+    process.env.AMUND_API_KEY = "mhq_x"; // pragma: allowlist secret
+    amund.init({ apiKey: "mhq_x" }); // pragma: allowlist secret
 
     const fakeAnthropicModule = { Messages: FakeMessages };
     const installed = await instrumentAnthropic({ anthropicModule: fakeAnthropicModule });
@@ -320,13 +320,13 @@ describe("auto-detect + manual wrap — no double instrumentation", () => {
     expect(wrapped).toBe(client);
 
     await wrapped.messages.create({ model: "claude-haiku-4-5", messages: [] } as never);
-    await morse.flush();
+    await amund.flush();
 
     // Exactly ONE llm span should have been recorded — not two. MHQ-482:
     // run()/span() go through the real OTel pipeline now, not
     // `transport.track()` — read the closed trace back the same way
     // tests/anthropic-context-segments.test.ts does post-otel-provider.
-    const last = morse._getLastTraceForTesting() as { spans: Array<{ type: string }> } | null;
+    const last = amund._getLastTraceForTesting() as { spans: Array<{ type: string }> } | null;
     const llmSpanCount = (last?.spans ?? []).filter((s) => s.type === "llm").length;
     expect(llmSpanCount).toBe(1);
   });

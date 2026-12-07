@@ -335,14 +335,14 @@ const ID_TOKEN = new RegExp(
     ")(?![0-9A-Za-z])(?![\\w.+\\-]*@)(?!\\.[A-Za-z]{2,})",
   "g",
 );
-const ID_PLACEHOLDER_RE = /\uE000morse-id-(\d+)\uE000/g;
+const ID_PLACEHOLDER_RE = /\uE000amund-id-(\d+)\uE000/g;
 
 function shieldIds(s: string, out: string[]): string {
   if (s.includes("\uE000")) return s;
   ID_TOKEN.lastIndex = 0;
   return s.replace(ID_TOKEN, (m) => {
     out.push(m);
-    return `\uE000morse-id-${out.length - 1}\uE000`;
+    return `\uE000amund-id-${out.length - 1}\uE000`;
   });
 }
 

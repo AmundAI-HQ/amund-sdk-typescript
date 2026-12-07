@@ -1,6 +1,6 @@
 /**
  * Tests for `src/langchain/callback-handler.ts` — the plain-LangChain
- * `MorseCallbackHandler` (chain/LLM/tool/retriever spans).
+ * `AmundCallbackHandler` (chain/LLM/tool/retriever spans).
  *
  * Mirrors the case granularity of the Python adapter's
  * `apps/sdk/python/tests/test_langchain_adapter.py` file-for-file, adapted
@@ -14,7 +14,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
-  MorseCallbackHandler,
+  AmundCallbackHandler,
   getCallbackHandlerClass,
 } from "../../src/langchain/callback-handler";
 import { _resetForTesting, getLastTrace, runSync } from "../../src/_internal/tracing";
@@ -79,9 +79,9 @@ beforeEach(() => {
 /*  Chain / LLM / tool spans                                                */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler — chain spans", () => {
+describe("AmundCallbackHandler — chain spans", () => {
   it("creates an agent-typed span for chain start/end", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const runId = newRunId();
 
     runSync({ agentName: "test-agent" }, () => {
@@ -99,9 +99,9 @@ describe("MorseCallbackHandler — chain spans", () => {
   });
 });
 
-describe("MorseCallbackHandler — llm spans", () => {
+describe("AmundCallbackHandler — llm spans", () => {
   it("captures model name and token usage", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const runId = newRunId();
     const llmResult = mockLLMResult("The answer is 42", {
       token_usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 },
@@ -126,9 +126,9 @@ describe("MorseCallbackHandler — llm spans", () => {
   });
 });
 
-describe("MorseCallbackHandler — chat-model input/output capture (MHQ-1156)", () => {
+describe("AmundCallbackHandler — chat-model input/output capture (MHQ-1156)", () => {
   it("a chat-model llm span carries both input_data and output_data", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const runId = newRunId();
 
     runSync({ agentName: "test-agent" }, () => {
@@ -156,7 +156,7 @@ describe("MorseCallbackHandler — chat-model input/output capture (MHQ-1156)", 
   });
 
   it("captured chat-model input/output go through the redaction path", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const runId = newRunId();
 
     runSync({ agentName: "test-agent" }, () => {
@@ -175,9 +175,9 @@ describe("MorseCallbackHandler — chat-model input/output capture (MHQ-1156)", 
   });
 });
 
-describe("MorseCallbackHandler — context_segments (MHQ-750)", () => {
+describe("AmundCallbackHandler — context_segments (MHQ-750)", () => {
   it("handleChatModelStart decomposes flattened messages into context_segments", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const runId = newRunId();
 
     runSync({ agentName: "test-agent" }, () => {
@@ -208,7 +208,7 @@ describe("MorseCallbackHandler — context_segments (MHQ-750)", () => {
   });
 
   it("handleChatModelStart pulls bound tools from extraParams.invocation_params", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const runId = newRunId();
 
     runSync({ agentName: "test-agent" }, () => {
@@ -234,9 +234,9 @@ describe("MorseCallbackHandler — context_segments (MHQ-750)", () => {
   });
 });
 
-describe("MorseCallbackHandler — tool spans", () => {
+describe("AmundCallbackHandler — tool spans", () => {
   it("captures input and output data", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const runId = newRunId();
 
     runSync({ agentName: "test-agent" }, () => {
@@ -258,9 +258,9 @@ describe("MorseCallbackHandler — tool spans", () => {
 /*  Error paths                                                             */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler — error paths", () => {
+describe("AmundCallbackHandler — error paths", () => {
   it("handleChainError closes span with failed status and error_message", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const runId = newRunId();
     const error = new Error("chain blew up");
 
@@ -278,7 +278,7 @@ describe("MorseCallbackHandler — error paths", () => {
   });
 
   it("handleToolError closes span with failed status", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const runId = newRunId();
     const error = new Error("tool crashed");
 
@@ -295,7 +295,7 @@ describe("MorseCallbackHandler — error paths", () => {
   });
 
   it("handleLLMError closes span with failed status", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const runId = newRunId();
     const error = new Error("LLM unavailable");
 
@@ -315,9 +315,9 @@ describe("MorseCallbackHandler — error paths", () => {
 /*  No active trace — silent no-op (TS analogue of Python's auto-trace)     */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler — no active trace", () => {
+describe("AmundCallbackHandler — no active trace", () => {
   it("silently no-ops (never throws) when there is no active trace", () => {
-    const handler = new MorseCallbackHandler({ agentName: "auto-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "auto-agent" });
     const runId = newRunId();
 
     expect(() => {
@@ -336,9 +336,9 @@ describe("MorseCallbackHandler — no active trace", () => {
 /*  Nesting                                                                  */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler — nested spans", () => {
+describe("AmundCallbackHandler — nested spans", () => {
   it("chain -> llm -> tool produces correct parent linkage", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const chainRunId = newRunId();
     const llmRunId = newRunId();
     const toolRunId = newRunId();
@@ -368,15 +368,15 @@ describe("MorseCallbackHandler — nested spans", () => {
 /*  Graceful fallback + defensive input handling                            */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler — graceful fallback", () => {
+describe("AmundCallbackHandler — graceful fallback", () => {
   it("can be instantiated without @langchain/core installed", () => {
-    const h = new MorseCallbackHandler({ agentName: "fallback-test" });
+    const h = new AmundCallbackHandler({ agentName: "fallback-test" });
     expect(h).toBeDefined();
     expect(h.agentName).toBe("fallback-test");
   });
 
   it("tolerates null/undefined serialized (LangChain passes this for some Runnable graphs)", () => {
-    const handler = new MorseCallbackHandler({ agentName: "none-serialized-test" });
+    const handler = new AmundCallbackHandler({ agentName: "none-serialized-test" });
     const chainRunId = newRunId();
     const llmRunId = newRunId();
     const toolRunId = newRunId();
@@ -407,9 +407,9 @@ describe("MorseCallbackHandler — graceful fallback", () => {
 /*  AGE-240 port: usage + cost extraction across provider shapes            */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler — usage extraction across provider shapes", () => {
+describe("AmundCallbackHandler — usage extraction across provider shapes", () => {
   it("extracts LC v0.3 Anthropic usage from message.usage_metadata + response_metadata.model_name", () => {
-    const handler = new MorseCallbackHandler({ agentName: "anthropic-usage-test" });
+    const handler = new AmundCallbackHandler({ agentName: "anthropic-usage-test" });
     const runId = newRunId();
     const result = {
       generations: [
@@ -446,7 +446,7 @@ describe("MorseCallbackHandler — usage extraction across provider shapes", () 
   });
 
   it("extracts legacy Anthropic usage from llmOutput.usage", () => {
-    const handler = new MorseCallbackHandler({ agentName: "anthropic-legacy-test" });
+    const handler = new AmundCallbackHandler({ agentName: "anthropic-legacy-test" });
     const runId = newRunId();
     const result = mockLLMResult("hi", { usage: { input_tokens: 10, output_tokens: 20 } });
 
@@ -462,7 +462,7 @@ describe("MorseCallbackHandler — usage extraction across provider shapes", () 
   });
 
   it("extracts response_metadata.token_usage + chat content fallback (ChatOpenAI-compatible)", () => {
-    const handler = new MorseCallbackHandler({ agentName: "openai-response-metadata-test" });
+    const handler = new AmundCallbackHandler({ agentName: "openai-response-metadata-test" });
     const runId = newRunId();
     const result = {
       generations: [
@@ -498,7 +498,7 @@ describe("MorseCallbackHandler — usage extraction across provider shapes", () 
   });
 
   it("still handles OpenAI legacy llmOutput.token_usage shape", () => {
-    const handler = new MorseCallbackHandler({ agentName: "openai-legacy-test" });
+    const handler = new AmundCallbackHandler({ agentName: "openai-legacy-test" });
     const runId = newRunId();
     const result = mockLLMResult("hi", {
       token_usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 },
@@ -521,9 +521,9 @@ describe("MorseCallbackHandler — usage extraction across provider shapes", () 
 /*  `langchain.py` implements on_retriever_*, so exercise the TS port here. */
 /* ------------------------------------------------------------------------ */
 
-describe("MorseCallbackHandler — retriever spans (@beta)", () => {
+describe("AmundCallbackHandler — retriever spans (@beta)", () => {
   it("handleRetrieverStart/End captures query, doc summaries, and sources", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const runId = newRunId();
 
     runSync({ agentName: "test-agent" }, () => {
@@ -562,7 +562,7 @@ describe("MorseCallbackHandler — retriever spans (@beta)", () => {
   });
 
   it("handleRetrieverError closes span as failed", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const runId = newRunId();
 
     runSync({ agentName: "test-agent" }, () => {
@@ -577,7 +577,7 @@ describe("MorseCallbackHandler — retriever spans (@beta)", () => {
   });
 
   it("falls back to 'retriever' name when id path is absent", () => {
-    const handler = new MorseCallbackHandler({ agentName: "test-agent" });
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
     const runId = newRunId();
 
     runSync({ agentName: "test-agent" }, () => {
@@ -613,8 +613,8 @@ describe("getCallbackHandlerClass", () => {
 // AID-09: this suite pins the pre-0.7 (0.6.0) naming (chains as `agent` spans). The default
 // shape is covered in tests/agent-identity-*.test.ts.
 beforeAll(() => {
-  process.env.MORSE_AGENT_IDENTITY = "legacy";
+  process.env.AMUND_AGENT_IDENTITY = "legacy";
 });
 afterAll(() => {
-  delete process.env.MORSE_AGENT_IDENTITY;
+  delete process.env.AMUND_AGENT_IDENTITY;
 });
