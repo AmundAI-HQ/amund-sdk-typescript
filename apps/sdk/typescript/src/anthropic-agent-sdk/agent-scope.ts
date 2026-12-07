@@ -2,7 +2,7 @@
  * The agent span a Claude Agent SDK run records (MHQ-1416, AID-01/02).
  *
  * The adapter used to open its own `anthropic-agent-sdk.agent` span inside
- * whatever trace was active: under `morse.run("name")` that was a second agent
+ * whatever trace was active: under `amund.run("name")` that was a second agent
  * span beneath the run's root, and outside `run()` the bridge trace's root plus
  * this span made two agent spans for one agent. With agent identity v2 the
  * trace root IS the agent: the run's model lands on the root span, an explicit

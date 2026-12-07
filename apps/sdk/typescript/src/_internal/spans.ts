@@ -1,7 +1,7 @@
 /**
- * Span model — the wire format the SDK sends to Morse.
+ * Span model — the wire format the SDK sends to Amund.
  *
- * Mirrors `apps/sdk/python/src/morse/spans.py` field-for-field. The
+ * Mirrors `apps/sdk/python/src/amund/spans.py` field-for-field. The
  * backend's `SpanType` choices are the source of truth.
  */
 
@@ -16,7 +16,7 @@ export const SpanType = {
   QUEUE: "queue",
   CUSTOM: "custom",
   MEMORY: "memory",
-  // MHQ-482: matches Python's `SpanType.RETRIEVER` (apps/sdk/python/src/morse_ai/spans.py).
+  // MHQ-482: matches Python's `SpanType.RETRIEVER` (apps/sdk/python/src/amund/spans.py).
   // @beta — retriever span type is subject to change before SDK v1.0 (see
   // the plain-LangChain adapter's on_retriever_* callbacks in src/langchain/).
   RETRIEVER: "retriever",

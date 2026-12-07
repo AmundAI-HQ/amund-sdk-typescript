@@ -1,7 +1,7 @@
 /**
  * SDK V2 tracing core — TraceState, run(), span() context-manager-likes.
  *
- * Mirrors `apps/sdk/python/src/morse/tracing.py`. Key differences:
+ * Mirrors `apps/sdk/python/src/amund/tracing.py`. Key differences:
  *
  * - Python uses `contextvars.ContextVar` for async/coroutine isolation.
  *   In Node we use `node:async_hooks.AsyncLocalStorage` when available
@@ -37,7 +37,7 @@
  *   (`./db-capture.ts`) — which reads OTel's *global*
  *   `context.active()`, not this module's `TraceState` — see the right
  *   trace id and nest under the right parent span id when a query runs
- *   inside an active `morse.span()`/`morse.run()` block. It's a
+ *   inside an active `amund.span()`/`amund.run()` block. It's a
  *   deliberately separate mechanism from `emitTraceEntry`'s
  *   synthetic-parent trick: that one runs once at trace-close time over
  *   already-built `SpanData`; this one runs live, for spans this module
@@ -268,7 +268,7 @@ export function getRedactionConfig(): RedactionConfig {
 /* ------------------------------------------------------------------------ */
 
 // Process-level source tag. Lifted into each outgoing trace's `resource`
-// dict so the backend can discriminate Morse's own dogfood emitters
+// dict so the backend can discriminate Amund's own dogfood emitters
 // from customer traces. Mirrors the Python SDK's module-level `_source`.
 let _source: string | null = null;
 
@@ -562,7 +562,7 @@ export function sendTrace(entry: {
  */
 function withDbCaptureContext<T>(traceId: string, spanIdHex: string, fn: () => T): T {
   try {
-    // OTel SpanId is 64-bit (16 hex chars); Morse's span_id is 128-bit
+    // OTel SpanId is 64-bit (16 hex chars); Amund's span_id is 128-bit
     // (32 hex chars) — same truncation convention `spans.ts::generateSpanId`
     // documents for W3C traceparent interop.
     return withOtelSpanContext(traceId, otelSpanIdFor(spanIdHex), fn);
@@ -998,7 +998,7 @@ export async function runAsync<T>(
  * `customer_id`, `feature`, `env`, `team`, etc. to all child spans
  * automatically. Mirrors Python's `morse_ai.set_context(**dims)`.
  *
- *     morse.setContext({ customerId: request.customerId, feature: "doc-qa" });
+ *     amund.setContext({ customerId: request.customerId, feature: "doc-qa" });
  *
  * Values are coerced to strings via `String(v)` — mirrors Python's `str()`
  * coercion. Merges into any dimensions already set (e.g. via
@@ -1027,7 +1027,7 @@ export function setOutcome(success: boolean, outcome?: string): void {
  * Link the active trace to a business record (ATTR-01): a ticket, order, PR,
  * anything an outcome can later be reported against by id.
  *
- *     morse.linkRecord("zendesk_ticket", ticket.id);
+ *     amund.linkRecord("zendesk_ticket", ticket.id);
  *
  * `keyType` is lower-cased and must match `^[a-z0-9][a-z0-9_.-]{0,63}$`;
  * `keyValue` is a string or number of 1-256 characters after trimming. Calls
@@ -1048,7 +1048,7 @@ export function linkRecord(keyType: string, keyValue: string | number): void {
 
 /**
  * Declare that the active trace used a prompt (ATTR-04). Inside a
- * `morse.span()` block the reference is pinned to that span; at the top level of
+ * `amund.span()` block the reference is pinned to that span; at the top level of
  * a run it belongs to the trace. `version` is optional — teams that keep prompts
  * in code can omit it and rely on `agentVersion` or the git revision. Anything
  * that is not an integer ≥1 is dropped and the name kept. A trace keeps at most
@@ -1206,8 +1206,8 @@ export function startSpan(opts: SpanOptions): SpanHandle | null {
     if (!spanOutsideTraceWarningEmitted) {
       spanOutsideTraceWarningEmitted = true;
       console.warn(
-        `morse: span(${JSON.stringify(opts.name)}) was called with no active trace, so nothing ` +
-          `was recorded. Wrap the work in morse.run('<agent-name>', () => { ... }) — run() opens ` +
+        `amund: span(${JSON.stringify(opts.name)}) was called with no active trace, so nothing ` +
+          `was recorded. Wrap the work in amund.run('<agent-name>', () => { ... }) — run() opens ` +
           `the trace that span() attaches to. This warning prints once per process.`,
       );
     }

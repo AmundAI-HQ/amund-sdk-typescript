@@ -33,14 +33,14 @@
  *
  * Trace/span identifiers
  * -----------------------
- * Morse's own `trace_id` (32 hex chars / 128 bits, see `spans.ts`) maps 1:1
- * onto OTel's 128-bit `TraceId`. Morse's `span_id` is ALSO a 32-hex value —
+ * Amund's own `trace_id` (32 hex chars / 128 bits, see `spans.ts`) maps 1:1
+ * onto OTel's 128-bit `TraceId`. Amund's `span_id` is ALSO a 32-hex value —
  * but OTel's `SpanId` is only 64 bits (16 hex chars). There is no lossless
  * mapping, and none is needed: span ids are wire-protocol-local
  * identifiers, not semantic content, and the server already round-trips
  * OTel's 64-bit span ids by zero-extending them into the 128-bit UUID
  * column (mirrors `adapters/otlp.py::_hex_span_id_to_uuid` server-side).
- * Deferred spans use the first 16 hex digits of their Morse span ID, matching
+ * Deferred spans use the first 16 hex digits of their Amund span ID, matching
  * the live context propagated to DB instrumentation. Other OTel spans use
  * random IDs. The trace ID is forced via the
  * same "synthetic remote parent" technique used for W3C traceparent
@@ -178,13 +178,13 @@ let contextManagerRegistered = false;
  * Why this is needed: `emitTraceEntry` never calls
  * `NodeTracerProvider.register()` (deliberately — see the module docstring;
  * registering would hijack the process's global tracer provider, forcing
- * every OTel-instrumented library in the host app through Morse's
+ * every OTel-instrumented library in the host app through Amund's
  * exporter). But community DB-driver instrumentation packages (MHQ-482,
  * `./db-capture.ts`) read the *global* `context.active()` to find their
  * parent span — with no `ContextManager` registered, `@opentelemetry/api`
  * defaults to a no-op manager and `context.active()` is always
  * `ROOT_CONTEXT`, so DB spans would never nest under an active
- * `morse.span()` block.
+ * `amund.span()` block.
  *
  * Registering a `ContextManager` (unlike `register()`) does NOT swap the
  * global tracer provider or propagator — it only makes `context.with()` /
@@ -205,7 +205,7 @@ function ensureGlobalContextManager(): void {
     // Best-effort — DB span *export* still succeeds either way; only
     // parent/child nesting via `context.active()` degrades (each DB span
     // becomes its own root instead of nesting under the active
-    // `morse.span()`).
+    // `amund.span()`).
   }
 }
 
@@ -213,11 +213,11 @@ function ensureGlobalContextManager(): void {
  * Set the OTel-global active context to a synthetic `SpanContext` carrying
  * `traceIdHex`/`spanIdHex`, then run `fn` inside it. Used by
  * `tracing.ts::spanSync`/`spanAsync`/`runSync`/`runAsync` (MHQ-482) so
- * community DB instrumentation invoked inside a `morse.span()`/`morse.run()`
+ * community DB instrumentation invoked inside an `amund.span()`/`amund.run()`
  * block picks up the right trace id and nests under the right parent span
  * id via the normal OTel context-propagation `context.active()` path — the
  * same correlation mechanism `emitTraceEntry`'s synthetic-parent technique
- * uses for Morse's own deferred spans, applied live instead of at
+ * uses for Amund's own deferred spans, applied live instead of at
  * trace-close time.
  *
  * No-op passthrough (just calls `fn()`) if the engine hasn't been
@@ -434,7 +434,7 @@ function dropReasonForExportError(error: unknown): string {
  * A failed export is one log line from the OTel SDK and a `FAILED` result the
  * `BatchSpanProcessor` drops without a word, so a rate-limited window and a
  * healthy one look identical to the app AND to us. That is the failure mode
- * Morse exists to prevent; it does not get to live in Morse's own SDK.
+ * Amund exists to prevent; it does not get to live in Amund's own SDK.
  * Delivery is untouched — this only counts.
  */
 export class DropReportingExporter implements SpanExporter {
@@ -611,7 +611,7 @@ export class OtelEngine {
     });
     // MHQ-1100: explicit resource WITHOUT `service.name`. The provider's
     // bundled default stamps `unknown_service:<argv0>` (and a host's
-    // OTEL_SERVICE_NAME can end up there too); Morse ingest treats a real
+    // OTEL_SERVICE_NAME can end up there too); Amund ingest treats a real
     // `service.name` as the agent name, so the SDK resource must not carry
     // one. The process service name is kept as `amund.process.service_name`.
     // Built structurally (not via `@opentelemetry/resources`) so this module
@@ -701,7 +701,7 @@ export class OtelEngine {
    * (MHQ-1216: the Vercel AI SDK's OpenTelemetry integrations). Spans started
    * from it flow through the same sampler -> `BatchSpanProcessor` ->
    * `RedactingSpanExporter` -> OTLP chain as every other SDK span, WITHOUT
-   * registering Morse's provider as the process-global one.
+   * registering Amund's provider as the process-global one.
    *
    * Also installs the global async-hooks `ContextManager` (idempotent, see
    * `ensureGlobalContextManager`): `startActiveSpan` / `context.with` only
@@ -1056,7 +1056,7 @@ export function emitTraceEntry(entry: TraceEntryLike): void {
 
     try {
       // startSpan is synchronous; clear the override even if span creation fails.
-      // MHQ-1880: the exported id is a pure function of the Morse span id, the
+      // MHQ-1880: the exported id is a pure function of the Amund span id, the
       // same one `propagation.ts` puts in an outgoing `traceparent` header.
       eng.idGenerator.nextSpanId = spanIdHex ? otelSpanIdFor(spanIdHex) : undefined;
       let otelSpan: OtelSpan;

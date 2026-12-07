@@ -3,14 +3,14 @@
  * LLMs, tools, retrievers) as distinct from `@amundai/sdk/langgraph`
  * (LangGraph's graph-execution model).
  *
- * MHQ-482: port of `apps/sdk/python/src/morse_ai/adapters/langchain.py`.
+ * MHQ-482: port of `apps/sdk/python/src/amund/adapters/langchain.py`.
  *
  * ```ts
  * import { MorseCallbackHandler } from "@amundai/sdk/langchain";
- * import * as morse from "@amundai/sdk";
+ * import * as amund from "@amundai/sdk";
  *
  * const handler = new MorseCallbackHandler({ agentName: "my-agent" });
- * await morse.run({ agentName: "my-agent" }, async () => {
+ * await amund.run({ agentName: "my-agent" }, async () => {
  *   await chain.invoke(input, { callbacks: [handler] });
  * });
  * ```

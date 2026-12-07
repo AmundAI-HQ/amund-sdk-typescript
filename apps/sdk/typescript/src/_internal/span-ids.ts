@@ -1,7 +1,7 @@
 /**
- * Morse span id -> OTel / W3C 64-bit span id (MHQ-1880).
+ * Amund span id -> OTel / W3C 64-bit span id (MHQ-1880).
  *
- * Morse mints 128-bit hex `span_id` values; OTLP and a W3C `traceparent`
+ * Amund mints 128-bit hex `span_id` values; OTLP and a W3C `traceparent`
  * carry 64-bit ids. The mapping is deterministic so the id placed in an
  * outgoing `traceparent` header (before the span exists) equals the id the
  * OTLP export later gives the same span: both sides call `otelSpanIdFor`.

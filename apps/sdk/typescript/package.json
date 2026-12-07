@@ -6,11 +6,11 @@
   "homepage": "https://amundai.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/MorseAI-HQ/amund-sdk-typescript.git",
+    "url": "git+https://github.com/AmundAI-HQ/amund-sdk-typescript.git",
     "directory": "apps/sdk/typescript"
   },
   "bugs": {
-    "url": "https://github.com/MorseAI-HQ/amund-sdk-typescript/issues"
+    "url": "https://github.com/AmundAI-HQ/amund-sdk-typescript/issues"
   },
   "author": "Amund (https://amundai.com)",
   "keywords": [

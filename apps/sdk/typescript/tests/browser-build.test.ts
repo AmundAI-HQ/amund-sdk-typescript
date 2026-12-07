@@ -75,7 +75,7 @@ describe("browser build — runtime messaging", () => {
       expect(info, "must not nag on every configure()").toHaveBeenCalledTimes(1);
       const message = String(info.mock.calls[0]?.[0]);
       // The integrator needs to learn three things from this line.
-      expect(message).toContain("[morse]");
+      expect(message).toContain("[amund]");
       expect(message).toMatch(/browser/i);
       expect(message).toMatch(/JSON transport/i);
     } finally {

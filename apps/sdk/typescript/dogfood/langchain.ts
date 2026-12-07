@@ -2,7 +2,7 @@
  * Dogfood: generic LangChain JS adapter (`@amundai/sdk/langchain`).
  *
  * Runs a tiny real `ChatOpenAI` call through `@langchain/core` with a
- * `MorseCallbackHandler` attached, sends the trace to Morse dev, prints
+ * `MorseCallbackHandler` attached, sends the trace to Amund dev, prints
  * the trace id, exits.
  *
  * Required env:

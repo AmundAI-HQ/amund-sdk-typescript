@@ -4,17 +4,17 @@
  * V2 module-level singleton API:
  *
  * ```ts
- * import * as morse from "@amundai/sdk";
+ * import * as amund from "@amundai/sdk";
  *
  * // Three-step zero-setup integration:
  * //   1. Generate an API key in the Amund dashboard.
  * //   2. npm install @amundai/sdk
  * //   3. Set AMUND_API_KEY in your environment.
  *
- * morse.track({ agentId: "lead-qualifier", runData: { success: true } });
+ * amund.track({ agentId: "lead-qualifier", runData: { success: true } });
  *
  * // Or call init() explicitly to override env-var resolution:
- * morse.init({
+ * amund.init({
  *   apiKey: "mhq_xxx", // pragma: allowlist secret — placeholder, not a key
  *   endpoint: "https://api.amundai.com/api/v1/traces/batch", // the default; api.morseai.dev also works
  *   flushIntervalSeconds: 2,
@@ -23,7 +23,7 @@
  *
  * Non-invasive guarantee: every public function is wrapped with
  * `absorbErrors`. Telemetry never throws back at the caller; internal
- * errors are reported out-of-band to Morse's own diagnostics endpoint.
+ * errors are reported out-of-band to Amund's own diagnostics endpoint.
  *
  * The internal `BatchTransport` and `TraceState` types back the singleton
  * but are NOT part of the public API. Customers should never reach into
@@ -192,7 +192,7 @@ export interface InitOptions extends HarnessOptions {
    */
   redaction?: RedactionOptions;
   /**
-   * INTERNAL USE ONLY — resource-level source label for Morse's own
+   * INTERNAL USE ONLY — resource-level source label for Amund's own
    * dogfood emitters. Mirrors the Python SDK's `init(source=...)` kwarg
    * (PR #90). Accepted values: `"copilot" | "investigator" | "refagent"
    * | "ui-bot"`. Any other value (including misspellings) is silently
@@ -282,7 +282,7 @@ function logDestinationOnce(endpoint: string): void {
   lastLoggedEndpoint = endpoint;
   logger(
     "info",
-    `morse: Amund SDK initialized — sending to ${endpoint} (sdk version ${SDK_VERSION})`,
+    `amund: Amund SDK initialized — sending to ${endpoint} (sdk version ${SDK_VERSION})`,
   );
 }
 
@@ -295,7 +295,7 @@ function warnIfKeyMalformed(apiKey: string): void {
   malformedKeyWarned = true;
   logger(
     "warn",
-    `morse: Amund API key looks malformed (${problem}). Check AMUND_API_KEY (or MORSE_API_KEY).`,
+    `amund: Amund API key looks malformed (${problem}). Check AMUND_API_KEY (or MORSE_API_KEY).`,
   );
 }
 
@@ -335,7 +335,7 @@ function buildSingleton(opts: InitOptions, redaction: RedactionConfig): Singleto
     if (!noApiKeyWarningEmitted) {
       logger(
         "warn",
-        "morse: not initialized — set AMUND_API_KEY (or MORSE_API_KEY) or call morse.init({ apiKey }) (this warning prints once per process; SDK calls are silent no-ops)",
+        "amund: not initialized — set AMUND_API_KEY (or MORSE_API_KEY) or call amund.init({ apiKey }) (this warning prints once per process; SDK calls are silent no-ops)",
       );
       noApiKeyWarningEmitted = true;
     }
@@ -469,7 +469,7 @@ _setLogEnsureInitialized(() => {
  */
 export function init(options: InitOptions = {}): void {
   if (readIsDisabled()) {
-    logger("info", "morse: AMUND_DISABLED (or MORSE_DISABLED) is on — SDK is a no-op");
+    logger("info", "amund: AMUND_DISABLED (or MORSE_DISABLED) is on — SDK is a no-op");
     return;
   }
   // Validate redaction options FIRST — must throw before we mutate any
@@ -581,7 +581,7 @@ export const record = absorbErrorsSync(
 
 /**
  * Open a traced agent run, executing `fn` inside the trace context.
- * Mirrors Python's `morse.run(...)` context manager.
+ * Mirrors Python's `amund.run(...)` context manager.
  *
  * Two overloads are supported:
  *   - `run(name, fn)` — quick form with default options.
@@ -631,7 +631,7 @@ export function setContext(dims: Record<string, unknown>): void {
 
 /**
  * Declare the outcome of the active trace — success plus an optional label.
- * Morse never guesses one: a trace without a declared outcome is stored with
+ * Amund never guesses one: a trace without a declared outcome is stored with
  * `success` unset; a throw records `success: false`. No-op
  * outside an active trace. Mirrors Python's `morse_ai.set_outcome()`.
  */
@@ -643,7 +643,7 @@ export function setOutcome(success: boolean, outcome?: string): void {
  * Link the active trace to a business record by id (ATTR-01), so an outcome
  * reported later against that id can be matched back to this run:
  *
- *     morse.linkRecord("zendesk_ticket", ticket.id);
+ *     amund.linkRecord("zendesk_ticket", ticket.id);
  *
  * Calls accumulate. `keyType` is lower-cased and must match
  * `^[a-z0-9][a-z0-9_.-]{0,63}$`; `keyValue` is a string or number of 1-256
@@ -709,7 +709,7 @@ export async function getPrompt(
   const state = ensureInitialized();
   if (state === null) {
     throw new PromptError(
-      "morse: not initialized — set AMUND_API_KEY (or MORSE_API_KEY) or call morse.init({ apiKey }) before getPrompt()",
+      "amund: not initialized — set AMUND_API_KEY (or MORSE_API_KEY) or call amund.init({ apiKey }) before getPrompt()",
     );
   }
   const result = await fetchPromptCached(state.endpoint, state.apiKey, name, options);
@@ -739,7 +739,7 @@ function linkResolvedPrompt(
       promptLinkLogged = true;
       logger(
         "info",
-        "morse: getPrompt() linked the active run to the prompt it fetched. " +
+        "amund: getPrompt() linked the active run to the prompt it fetched. " +
           "Pass { link: false } to opt out. (This message prints once per process.)",
       );
     }
@@ -779,7 +779,7 @@ export const flush = absorbErrorsAsync(
 /**
  * Latest ingest quota / rate-limit state observed by the SDK, or `null`.
  *
- * TQE-04 (MHQ-676/MHQ-749): when the Morse backend answers a telemetry
+ * TQE-04 (MHQ-676/MHQ-749): when the Amund backend answers a telemetry
  * batch with HTTP 429 — the monthly event limit (`event_limit_exceeded`)
  * or the per-second ingest rate limit (`RATE_LIMIT_INGEST`) — the
  * transport parses the response and stores it. This function exposes

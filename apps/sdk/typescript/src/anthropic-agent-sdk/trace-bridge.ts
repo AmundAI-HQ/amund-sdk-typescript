@@ -1,8 +1,8 @@
 /**
- * Bridge an async generator into a fresh Morse trace.
+ * Bridge an async generator into a fresh Amund trace.
  *
  * `emitAgentSpan` no-ops (returns `null`) when there is no active trace, so an
- * adapter invoked outside `morse.run()` would emit nothing at all. Both
+ * adapter invoked outside `amund.run()` would emit nothing at all. Both
  * entry points for `@anthropic-ai/claude-agent-sdk` need the same fix: if a
  * trace is already active, attach to it; otherwise open one whose lifetime is
  * bound to the iteration, not to the synchronous call.

@@ -2,7 +2,7 @@
  * Dogfood: LangGraph JS adapter.
  *
  * Builds a small StateGraph with one LLM node, invokes it with the
- * MorseCallbackHandler attached, and sends traces to Morse dev.
+ * MorseCallbackHandler attached, and sends traces to Amund dev.
  *
  * Required env:
  *   OPENAI_API_KEY      (LangChain uses OpenAI here by default)

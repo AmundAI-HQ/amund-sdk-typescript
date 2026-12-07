@@ -275,7 +275,7 @@ describe("morseTelemetry() when Morse is not ready", () => {
     expect(second).toEqual({ isEnabled: false });
     const warnings = morseWarnings();
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("morse.init");
+    expect(warnings[0]).toContain("amund.init");
     expect(warnings[0]).toContain("once per process");
   });
 

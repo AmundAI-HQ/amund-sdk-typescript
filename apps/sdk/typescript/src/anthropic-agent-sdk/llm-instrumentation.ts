@@ -297,7 +297,7 @@ export async function* instrumentLlmCalls(
         // stop), close the previous one as failed before opening the new one.
         safe(() => {
           if (openSpan !== null) {
-            openSpan.end(new Error("morse: message_start without preceding message_stop"));
+            openSpan.end(new Error("amund: message_start without preceding message_stop"));
             openSpan = null;
           }
           const reportedModel =
@@ -381,7 +381,7 @@ export async function* instrumentLlmCalls(
       const handle: SpanHandle = openSpan;
       openSpan = null;
       safe(() => {
-        handle.end(new Error("morse: iterator ended before message_stop"));
+        handle.end(new Error("amund: iterator ended before message_stop"));
       });
     }
   }

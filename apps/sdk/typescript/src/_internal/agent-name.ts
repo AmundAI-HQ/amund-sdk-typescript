@@ -1,7 +1,7 @@
 /**
  * Agent-name resolution + process service-name capture (MHQ-1100).
  *
- * Morse ingest treats a real OTel `service.name` as the agent name, so the
+ * Amund ingest treats a real OTel `service.name` as the agent name, so the
  * SDK must never let an environment-derived `service.name`
  * (`OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`) reach the resource as
  * identity. The agent name travels as the root-span attribute `morse.agent`;

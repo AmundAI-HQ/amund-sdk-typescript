@@ -2,7 +2,7 @@
  * Dogfood: OpenAI Agents SDK adapter.
  *
  * Runs a tiny real OpenAI Agents `Runner` with one Agent + one tool
- * with the Morse adapter installed.
+ * with the Amund adapter installed.
  *
  * Required env:
  *   OPENAI_API_KEY

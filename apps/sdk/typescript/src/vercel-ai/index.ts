@@ -36,7 +36,7 @@
  * `_internal/auto-detect.ts` that points here.
  *
  * MHQ-1216: the other route. `morseTelemetry()` / `morseTracer()` (see
- * `./telemetry.ts`) send the AI SDK's OWN OpenTelemetry spans to Morse, so
+ * `./telemetry.ts`) send the AI SDK's OWN OpenTelemetry spans to Amund, so
  * `generateText` etc. keep being imported from `ai` untouched. The two routes
  * are independent; do not enable both for the same call or it is recorded twice.
  *
@@ -140,7 +140,7 @@ export async function createTracedVercelAI(
   const aiModule = await loadAiModule(options.aiModule);
   if (!aiModule || typeof aiModule !== "object") {
     throw new Error(
-      'morse: createTracedVercelAI() could not resolve the "ai" package — is it installed? ' +
+      'amund: createTracedVercelAI() could not resolve the "ai" package — is it installed? ' +
         "Pass { aiModule } explicitly if your bundler blocks dynamic import().",
     );
   }
@@ -158,7 +158,7 @@ export async function createTracedVercelAI(
   };
   if (typeof original.streamText !== "function" || typeof original.generateText !== "function") {
     throw new Error(
-      'morse: the resolved "ai" module is missing streamText/generateText — ' +
+      'amund: the resolved "ai" module is missing streamText/generateText — ' +
         "unexpected shape, is this really the Vercel AI SDK's `ai` package?",
     );
   }

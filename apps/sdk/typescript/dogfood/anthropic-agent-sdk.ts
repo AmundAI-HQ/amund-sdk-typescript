@@ -1,8 +1,8 @@
 /**
  * Dogfood: Anthropic Claude Agent SDK adapter.
  *
- * Runs a tiny real Claude Agent SDK agent loop with the Morse
- * adapter installed, sends traces to Morse dev, prints the trace
+ * Runs a tiny real Claude Agent SDK agent loop with the Amund
+ * adapter installed, sends traces to Amund dev, prints the trace
  * id, exits.
  *
  * Required env:

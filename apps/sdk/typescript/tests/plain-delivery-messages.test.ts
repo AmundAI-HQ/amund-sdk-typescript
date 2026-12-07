@@ -71,7 +71,7 @@ describe("API key shape check", () => {
     morse.init({ apiKey: "mhq_prod_abc123", endpoint: "http://127.0.0.1:9/api/v1/traces/batch" }); // pragma: allowlist secret
     const lines = warnings(warnSpy).filter((l) => l.includes("looks malformed"));
     expect(lines).toEqual([
-      "morse: Amund API key looks malformed (it looks truncated or mistyped). Check AMUND_API_KEY (or MORSE_API_KEY).",
+      "amund: Amund API key looks malformed (it looks truncated or mistyped). Check AMUND_API_KEY (or MORSE_API_KEY).",
     ]);
     expect(lines[0]).not.toContain("abc123");
     morse._resetForTesting();
@@ -97,7 +97,7 @@ describe("OTLP path", () => {
     );
     exporter.export(SPANS, () => {});
     expect(warnings(warnSpy)).toContain(
-      "morse: Amund rejected the API key (401): 1 span(s) dropped. Check AMUND_API_KEY (or MORSE_API_KEY) or get a new key in Settings → API keys.",
+      "amund: Amund rejected the API key (401): 1 span(s) dropped. Check AMUND_API_KEY (or MORSE_API_KEY) or get a new key in Settings → API keys.",
     );
   });
 
@@ -111,7 +111,7 @@ describe("OTLP path", () => {
     );
     exporter.export(SPANS, () => {});
     expect(warnings(warnSpy)).toContain(
-      "morse: Amund unreachable (api.morseai.dev): 1 span(s) dropped after retries. Spans are not buffered across outages.",
+      "amund: Amund unreachable (api.morseai.dev): 1 span(s) dropped after retries. Spans are not buffered across outages.",
     );
     expect(diagnostics.drainCounters()).toEqual([
       { reason: "retry_exhausted", category: "span", quantity: 1 },
@@ -130,7 +130,7 @@ describe("OTLP path", () => {
       slow.export(SPANS, () => {});
       await vi.advanceTimersByTimeAsync(3_100);
       const retrying = warnings(warnSpy).filter((l) => l.includes("retrying"));
-      expect(retrying).toEqual(["morse: Amund not responding (api.morseai.dev), retrying…"]);
+      expect(retrying).toEqual(["amund: Amund not responding (api.morseai.dev), retrying…"]);
 
       warnSpy.mockClear();
       diagnostics.noteDelivered();
@@ -155,7 +155,7 @@ describe("raw error detail is debug-only for explained failures", () => {
       fingerprint: "morse.otel_provider.force_flush",
       localOnlyInDebug: true,
     });
-    expect(warnings(warnSpy).some((l) => l.includes("morse internal error"))).toBe(false);
+    expect(warnings(warnSpy).some((l) => l.includes("amund internal error"))).toBe(false);
 
     vi.stubEnv("MORSE_SDK_DEBUG", "1");
     diagnostics.report(new Error("getaddrinfo ENOTFOUND api.morseai.dev"), {
@@ -163,7 +163,7 @@ describe("raw error detail is debug-only for explained failures", () => {
       localOnlyInDebug: true,
     });
     expect(errSpy).toHaveBeenCalledWith(
-      expect.stringContaining("morse internal error [morse.otel_provider.force_flush]"),
+      expect.stringContaining("amund internal error [morse.otel_provider.force_flush]"),
       expect.anything(),
     );
   });
@@ -208,9 +208,9 @@ describe("JSON transport", () => {
     await transport.shutdown();
     const lines = warnings(warnSpy);
     expect(lines).toContain(
-      "morse: Amund rejected the API key (401): 1 trace(s) dropped. Check AMUND_API_KEY (or MORSE_API_KEY) or get a new key in Settings → API keys.",
+      "amund: Amund rejected the API key (401): 1 trace(s) dropped. Check AMUND_API_KEY (or MORSE_API_KEY) or get a new key in Settings → API keys.",
     );
-    expect(lines.some((l) => l.includes("morse internal error"))).toBe(false);
+    expect(lines.some((l) => l.includes("amund internal error"))).toBe(false);
   });
 
   it("offline: retrying line, then unreachable line, no raw internal error", async () => {
@@ -229,11 +229,11 @@ describe("JSON transport", () => {
     await transport.shutdown();
     const lines = warnings(warnSpy);
     expect(lines.filter((l) => l.includes("retrying"))).toEqual([
-      "morse: Amund unreachable (api.morseai.dev), retrying…",
+      "amund: Amund unreachable (api.morseai.dev), retrying…",
     ]);
     expect(lines).toContain(
-      "morse: Amund unreachable (api.morseai.dev): 1 trace(s) dropped after retries. Traces are not buffered across outages.",
+      "amund: Amund unreachable (api.morseai.dev): 1 trace(s) dropped after retries. Traces are not buffered across outages.",
     );
-    expect(lines.some((l) => l.includes("morse internal error"))).toBe(false);
+    expect(lines.some((l) => l.includes("amund internal error"))).toBe(false);
   }, 20_000);
 });

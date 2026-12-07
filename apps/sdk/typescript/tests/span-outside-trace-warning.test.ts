@@ -46,7 +46,7 @@ describe("span() outside a trace", () => {
     // Names the offending span so it can be found...
     expect(warnings[0]).toContain("orphan");
     // ...and names the fix, not just the symptom.
-    expect(warnings[0]).toContain("morse.run");
+    expect(warnings[0]).toContain("amund.run");
   });
 
   it("warns at most once per process, not per call", () => {

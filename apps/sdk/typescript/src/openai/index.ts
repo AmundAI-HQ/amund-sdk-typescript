@@ -14,7 +14,7 @@
  * (`metadata.usage_unavailable`). `create()` keeps returning the SDK's
  * `APIPromise`, so `.withResponse()` / `.asResponse()` still work.
  *
- * TS port of `apps/sdk/python/src/morse_ai/adapters/openai.py`'s `wrap()`.
+ * TS port of `apps/sdk/python/src/amund/adapters/openai.py`'s `wrap()`.
  * This module intentionally covers only the `wrap(client)` recommended
  * path (mirrors the Python module's three-layer doc comment, layer 2) —
  * no module-level monkey-patch / `install()` layer, since plain `openai`

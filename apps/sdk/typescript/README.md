@@ -52,11 +52,11 @@ Nothing else is pulled in for adapters you don't use.
 ## Quick Start
 
 ```ts
-import * as morse from "@amundai/sdk";
+import * as amund from "@amundai/sdk";
 
-morse.init({ apiKey: process.env.AMUND_API_KEY });
+amund.init({ apiKey: process.env.AMUND_API_KEY });
 
-morse.record({
+amund.record({
   agent: "lead-qualifier",
   success: true,
   outcome: "qualified",
@@ -67,8 +67,8 @@ morse.record({
 Or trace a multi-step run:
 
 ```ts
-await morse.run({ agentName: "lead-qualifier" }, async (handle) => {
-  await morse.spanAsync({ name: "fetch-lead", type: "tool" }, async () => {
+await amund.run({ agentName: "lead-qualifier" }, async (handle) => {
+  await amund.spanAsync({ name: "fetch-lead", type: "tool" }, async () => {
     /* ... */
   });
   handle.setOutcome(true, "qualified");
@@ -84,22 +84,22 @@ Four small calls let Amund tie a run to the record it worked on and to the
 code that produced it. All are optional, additive, and never throw.
 
 ```ts
-morse.init({ apiKey: process.env.AMUND_API_KEY, agentVersion: "2026.10.1" });
+amund.init({ apiKey: process.env.AMUND_API_KEY, agentVersion: "2026.10.1" });
 
-await morse.runTraced(
+await amund.runTraced(
   {
     agentName: "support-triage",
     recordKeys: { zendesk_ticket: "4812" }, // known when the run starts
     agentVersion: "2026.10.2-canary", // overrides the init() default for this run
   },
   async () => {
-    morse.linkRecord("github_pr", 1123); // or learned mid-run; calls accumulate
+    amund.linkRecord("github_pr", 1123); // or learned mid-run; calls accumulate
 
-    await morse.spanAsync({ name: "classify", type: "llm" }, async () => {
-      morse.setPrompt("triage-classifier", 7); // attached to this span
+    await amund.spanAsync({ name: "classify", type: "llm" }, async () => {
+      amund.setPrompt("triage-classifier", 7); // attached to this span
       /* ... */
     });
-    morse.setPrompt("triage-router"); // version is optional; attached to the trace
+    amund.setPrompt("triage-router"); // version is optional; attached to the trace
   },
 );
 ```
@@ -195,7 +195,7 @@ current directory) and returns `undefined` outside Node.
 
 ## Zero-config instrumentation
 
-Once `morse.init()` runs (or `AMUND_API_KEY` is set in the environment),
+Once `amund.init()` runs (or `AMUND_API_KEY` is set in the environment),
 the SDK scans for already-loaded — and lazily requires — supported
 libraries and wraps them automatically. Today that covers
 `@anthropic-ai/sdk` and the Vercel AI SDK (`ai`); every call already
@@ -280,7 +280,7 @@ output but no tokens (`metadata.usage_unavailable`). `create()` still returns th
 SDK's `APIPromise`, so `.withResponse()` / `.asResponse()` work on a wrapped
 client. The `.stream()` helpers are not traced (they call the unwrapped client).
 
-A stream returned from `morse.run()` and read afterwards (a streamed HTTP route)
+A stream returned from `amund.run()` and read afterwards (a streamed HTTP route)
 keeps its trace open until the stream ends, for this adapter, `wrapAnthropic` and
 the Vercel AI adapter.
 
@@ -349,14 +349,14 @@ const result = await graph.invoke(input, { callbacks: [handler] });
 `MorseCallbackHandler` for `@langchain/core` outside a LangGraph graph
 — a structural sibling of the `langgraph` adapter, not a subclass.
 Doesn't auto-create a trace when none is active; wrap the invocation in
-`morse.run()`.
+`amund.run()`.
 
 ```ts
 import { MorseCallbackHandler } from "@amundai/sdk/langchain";
-import * as morse from "@amundai/sdk";
+import * as amund from "@amundai/sdk";
 
 const handler = new MorseCallbackHandler({ agentName: "my-agent" });
-await morse.run({ agentName: "my-agent" }, async () => {
+await amund.run({ agentName: "my-agent" }, async () => {
   await chain.invoke(input, { callbacks: [handler] });
 });
 ```
@@ -366,7 +366,7 @@ await morse.run({ agentName: "my-agent" }, async () => {
 One `llm` span per top-level `streamText` / `generateText` /
 `generateObject` invocation (in a trace of its own when no `run()` is open),
 with tokens and cost, plus a `tool` span per tool result. A streamed route can
-return `result.toUIMessageStreamResponse()` from inside `morse.run()`: the trace
+return `result.toUIMessageStreamResponse()` from inside `amund.run()`: the trace
 stays open until the stream ends. **Not** zero-config auto-detected — `ai`'s
 named exports are non-configurable getters on its module namespace (it
 ships pure ESM), so there is nothing a monkey-patch can reassign, unlike
@@ -391,10 +391,10 @@ integration from [`@ai-sdk/otel`](https://www.npmjs.com/package/@ai-sdk/otel)
 ```ts
 import { generateText } from "ai";
 import { LegacyOpenTelemetry } from "@ai-sdk/otel";
-import * as morse from "@amundai/sdk";
+import * as amund from "@amundai/sdk";
 import { morseTelemetry } from "@amundai/sdk/vercel-ai";
 
-morse.init({ apiKey: process.env.AMUND_API_KEY });
+amund.init({ apiKey: process.env.AMUND_API_KEY });
 
 await generateText({
   model,
@@ -412,9 +412,9 @@ await generateText({
   through the same sampling, redaction and OTLP exporter as the rest of the SDK.
   Amund's tracer is private: your own OpenTelemetry setup is not touched and does
   not see these spans.
-- Needs `morse.init()` first. Otherwise (and in the browser build) it returns
+- Needs `amund.init()` first. Otherwise (and in the browser build) it returns
   `{ isEnabled: false }` and prints one warning. It never throws.
-- Inside `morse.run()` the AI SDK spans join that trace.
+- Inside `amund.run()` the AI SDK spans join that trace.
 - Use this **or** `createTracedVercelAI()` for a given call, not both.
 - Need a bare tracer (for `new OpenTelemetry({ tracer, ...options })` or a
   pre-v7 `ai`)? `morseTracer()` returns one.
@@ -447,12 +447,12 @@ backend `SpanType` enum gains native variants.
 ## Fetching hosted prompts
 
 ```ts
-import * as morse from "@amundai/sdk";
+import * as amund from "@amundai/sdk";
 
-const prompt = await morse.getPrompt("triage"); // label "production"
-await morse.getPrompt("triage", { version: 3 }); // or pin a version
-const cached = await morse.getPrompt("triage", { cacheTtlSeconds: 60 }); // optional in-memory cache
-const again = await morse.getPrompt("triage", { ifNoneMatch: prompt.etag });
+const prompt = await amund.getPrompt("triage"); // label "production"
+await amund.getPrompt("triage", { version: 3 }); // or pin a version
+const cached = await amund.getPrompt("triage", { cacheTtlSeconds: 60 }); // optional in-memory cache
+const again = await amund.getPrompt("triage", { ifNoneMatch: prompt.etag });
 if (again.notModified) {
   /* 304: only `etag` is set */
 }
@@ -491,9 +491,9 @@ if you have it.
 
 ## Infra auto-capture (on by default since 0.7.0)
 
-Inside an open `morse.run()` trace, the SDK records `db` spans for Postgres (`pg`), MySQL
+Inside an open `amund.run()` trace, the SDK records `db` spans for Postgres (`pg`), MySQL
 (`mysql2`) and SQLite (`better-sqlite3`), `http` spans for `fetch` and `node:http`/`https`, and
-`custom` publish spans for BullMQ and SQS — correlated with the active `morse.span()` through real
+`custom` publish spans for BullMQ and SQS — correlated with the active `amund.span()` through real
 OpenTelemetry context propagation. Nothing is recorded when no trace is open. SQL is stored without
 bound values and with inline literals replaced by `?`; HTTP spans are `METHOD host` only.
 
@@ -512,8 +512,8 @@ you shouldn't need it. `track()`/`batchTrack()` are a lower-level,
 non-trace-shaped escape hatch of their own — prefer `record()`.
 
 Spans go to the Amund API at `https://api.amundai.com` by default. `https://api.morseai.dev`
-remains a supported alias for the same service. Set `MORSE_ENDPOINT` (or `init({ endpoint })`)
-to send elsewhere.
+remains a supported alias for the same service. Set `AMUND_ENDPOINT` (or `init({ endpoint })`)
+to send elsewhere; the legacy `MORSE_ENDPOINT` name is still read.
 
 ## PII Redaction
 

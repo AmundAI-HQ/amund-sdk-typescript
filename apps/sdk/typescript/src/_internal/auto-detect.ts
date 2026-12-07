@@ -2,7 +2,7 @@
  * Auto-detect installed AI SDKs and install the matching adapter.
  *
  * Node port of the Python SDK's `_internal/auto_detect.py` (auto-instrumentation
- * zero-config instrumentation): when the Morse SDK initializes, scan for
+ * zero-config instrumentation): when the Amund SDK initializes, scan for
  * already-loaded target packages and install each detected adapter. For
  * packages not yet loaded, register a hook so the adapter installs as soon
  * as the customer's code requires it.
@@ -13,7 +13,7 @@
  *     export AMUND_API_KEY=mhq_...
  *     // ... existing @anthropic-ai/sdk / ai code is now traced ...
  *
- * No `morse.wrapAnthropic()` / `morse.instrumentAnthropic()` call required.
+ * No `amund.wrapAnthropic()` / `amund.instrumentAnthropic()` call required.
  *
  * ---------------------------------------------------------------------
  * Node vs. Python — why this module's SCOPE is narrower than auto_detect.py
@@ -43,7 +43,7 @@
  *     (no CJS `require` in the chain) are NOT observed by this hook; for
  *     those, `wrapX()` / `instrumentX()` remain the documented manual path.
  *
- * A second, orthogonal scope narrowing: not every Morse TS adapter has a
+ * A second, orthogonal scope narrowing: not every Amund TS adapter has a
  * module-level monkey-patch entry point the way Python's adapters do.
  * `instrumentAnthropic()` patches `Messages.prototype.create` — a plain
  * mutable property on a class, present regardless of module system — so
@@ -113,7 +113,7 @@ const FULL_INSTALL_TARGETS: Record<string, FullInstallTarget> = {
 };
 
 /**
- * Packages whose Morse adapter only works against a customer-supplied
+ * Packages whose Amund adapter only works against a customer-supplied
  * instance (Runner, ClaudeSDKClient, a LangGraph callback handler). These
  * are detected (best-effort, package-presence only) so we can point the
  * customer at the right manual call — see the module doc comment above for
@@ -205,7 +205,7 @@ function logDetectOnlyIfPresent(nodeRequire: NodeRequireLike, name: string): voi
   }
   loggedDetectOnly.add(name);
   logger(
-    `morse: detected "${name}" — no zero-config path for this SDK yet. ` +
+    `amund: detected "${name}" — no zero-config path for this SDK yet. ` +
       `Call ${DETECT_ONLY_TARGETS[name]} to instrument it.`,
   );
 }
@@ -248,7 +248,7 @@ function uninstallLazyHook(): void {
  * that are present. For packages not yet loaded, register a lazy hook so
  * they get instrumented the moment the customer's code requires them.
  *
- * Idempotent and safe to call repeatedly — every `morse.init()` (and the
+ * Idempotent and safe to call repeatedly — every `amund.init()` (and the
  * env-based lazy auto-init path) goes through here.
  *
  * Honors `AMUND_DISABLE_AUTO_DETECT=1` and returns immediately. No-ops

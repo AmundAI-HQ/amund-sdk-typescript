@@ -1,7 +1,7 @@
 /**
  * Phase 12.5 Tier 1.2 stretch — minimal pino transport for Amund (formerly Morse).
  *
- * Forwards pino log records through `morse.log()`, which batches
+ * Forwards pino log records through `amund.log()`, which batches
  * them onto the existing telemetry transport and ships them to the
  * dashboard's Logs tab — correlated to the active trace via the SDK's
  * `AsyncLocalStorage` context.
@@ -35,7 +35,7 @@
  *
  * # Scope (v1)
  *
- * - Severity translation: pino numeric levels → Morse severity strings.
+ * - Severity translation: pino numeric levels → Amund severity strings.
  * - Field extraction: `msg` → body, all other fields → attributes
  *   (less the pino-internal `level`, `time`, `pid`, `hostname`, `v`).
  * - NO winston transport in this commit — Phase 12.5 plan defers it.
@@ -46,7 +46,7 @@ import { Writable } from "node:stream";
 import { log, type LogSeverity } from "../log";
 
 /**
- * Map pino numeric levels (10..60) to Morse severity strings.
+ * Map pino numeric levels (10..60) to Amund severity strings.
  * Mirrors the pino docs convention:
  *   10 trace | 20 debug | 30 info | 40 warn | 50 error | 60 fatal
  */
@@ -83,7 +83,7 @@ function pickAttributes(record: Record<string, unknown>): Record<string, unknown
 }
 
 /**
- * Forward one parsed pino record through `morse.log()`. Exported
+ * Forward one parsed pino record through `amund.log()`. Exported
  * for callers building their own destination wrappers (e.g., the Worker
  * transport recipe). Customer code should usually wire
  * `morsePinoDestination()` instead.
@@ -105,7 +105,7 @@ export function forwardPinoRecord(record: Record<string, unknown>): void {
 
 /**
  * Construct a pino-compatible destination stream that forwards each
- * record through `morse.log()`.
+ * record through `amund.log()`.
  *
  * Pino writes one NDJSON object per write. Defensive: malformed JSON
  * is silently dropped (we never throw from the customer's logger

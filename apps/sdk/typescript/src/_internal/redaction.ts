@@ -2,7 +2,7 @@
  * Client-side PII redaction for the TypeScript SDK.
  *
  * Phase 6f Wave B G-02. Mirrors:
- *   - `apps/sdk/python/src/morse/redaction.py` (Python SDK)
+ *   - `apps/sdk/python/src/amund/redaction.py` (Python SDK)
  *   - `apps/api/apps/core/redaction/patterns.py` (server-side floor)
  *
  * The eight pattern catalogue is canonical across all three implementations.
@@ -321,7 +321,7 @@ function resolveEnabled(
 // while the digit-run patterns run and restored afterwards. A hex id must
 // contain at least one letter, so an all-digit run (a card number) is never
 // shielded; API-key/JWT/secret patterns always see the full text. Mirrors
-// `apps/sdk/python/src/morse_ai/_internal/redaction.py` and the server.
+// `apps/sdk/python/src/amund/_internal/redaction.py` and the server.
 const ID_SHIELDED_PATTERNS: ReadonlySet<string> = new Set([
   "credit_card",
   "phone_us",

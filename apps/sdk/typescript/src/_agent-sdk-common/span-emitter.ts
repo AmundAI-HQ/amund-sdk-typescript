@@ -58,7 +58,7 @@ function truncate(value: string, maxBytes: number): string {
 
 function requireNonEmpty(value: unknown, field: string): string {
   if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`morse span-emitter: ${field} must be a non-empty string`);
+    throw new Error(`amund span-emitter: ${field} must be a non-empty string`);
   }
   return value;
 }
@@ -355,7 +355,7 @@ const _emitHookSpan = (opts: EmitHookSpanOptions): SpanHandle | null => {
   const hookKind = opts.hookKind;
   if (hookKind !== "pre_tool" && hookKind !== "post_tool" && hookKind !== "on_error") {
     throw new Error(
-      `morse span-emitter: hookKind must be one of pre_tool|post_tool|on_error (got ${String(
+      `amund span-emitter: hookKind must be one of pre_tool|post_tool|on_error (got ${String(
         hookKind,
       )})`,
     );

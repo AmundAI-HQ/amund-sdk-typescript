@@ -3,7 +3,7 @@
  * half of Python's `queue_capture.py`.
  *
  * Producer side (default-on, active trace only)
- *   Publishing inside a Morse trace records a `queue` span named
+ *   Publishing inside an Amund trace records a `queue` span named
  *   `publish <destination>` with OTel messaging attributes in metadata
  *   (`messaging.system`, `messaging.operation.type`,
  *   `messaging.destination.name`) and injects a W3C `traceparent`: into the

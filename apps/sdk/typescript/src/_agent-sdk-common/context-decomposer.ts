@@ -2,7 +2,7 @@
  * `_agent-sdk-common/context-decomposer.ts` — shared OpenAI-chat-format
  * context segment decomposer (MHQ-750).
  *
- * TS port of `apps/sdk/python/src/morse_ai/context/decomposer.py`'s
+ * TS port of `apps/sdk/python/src/amund/context/decomposer.py`'s
  * `decompose_openai_messages`. Pure functions — no I/O, no dependency on
  * `_internal/tracing.ts` or any adapter. Classifies an OpenAI chat
  * completions-shaped `messages` array (+ optional `tools` array) into

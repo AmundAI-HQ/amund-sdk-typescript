@@ -6,7 +6,7 @@
  * INPUT/OUTPUT panes were empty for every TS customer while being populated
  * for the Python customer running the identical workload.
  *
- * Mirrors `morse_ai/adapters/anthropic.py`'s `_safe_input_messages` /
+ * Mirrors `amund/adapters/anthropic.py`'s `_safe_input_messages` /
  * `_extract_output_text`, including the 4096-byte cap, so the two SDKs
  * produce the same shape for the same call.
  */
