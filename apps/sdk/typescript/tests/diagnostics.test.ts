@@ -429,3 +429,49 @@ describe("transmitted diagnostic messages are always secret-scrubbed (MHQ-973)",
     expect(sent.join(" ")).toContain("max_tokens=4096");
   });
 });
+
+describe("amund-agile#453: 401/403 auth warning rate-limited to once per process", () => {
+  it("recordDrop(REASON_AUTH_REJECTED) warns only once per process across categories", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (let i = 0; i < 10; i++) {
+        diagnostics.recordDrop(diagnostics.REASON_AUTH_REJECTED, "span", 2, { status: 401 });
+        diagnostics.recordDrop(diagnostics.REASON_AUTH_REJECTED, "trace", 1, { status: 401 });
+      }
+      const authWarnings = warnSpy.mock.calls.filter((c) =>
+        String(c[0]).includes("rejected the API key"),
+      );
+      expect(authWarnings).toHaveLength(1);
+      expect(String(authWarnings[0]?.[0])).toContain("401");
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("flushOnce warns once per process when /api/v1/diagnostics/sdk returns 401", async () => {
+    const origFetch = globalThis.fetch;
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    globalThis.fetch = vi.fn(
+      async () => new Response(null, { status: 401 }),
+    ) as unknown as typeof fetch;
+    diagnostics.setDiagnosticsClientConfig({
+      apiKey: "av_bad_key", // pragma: allowlist secret
+      endpoint: "https://example.test/api/v1/traces/batch",
+    });
+    try {
+      diagnostics.report(new Error("boom"), { fingerprint: "test.401.first" });
+      await diagnostics.flushOnce();
+      diagnostics.report(new Error("boom2"), { fingerprint: "test.401.second" });
+      await diagnostics.flushOnce();
+
+      const authWarnings = warnSpy.mock.calls.filter((c) =>
+        String(c[0]).includes("rejected the API key (401)"),
+      );
+      expect(authWarnings).toHaveLength(1);
+    } finally {
+      globalThis.fetch = origFetch;
+      warnSpy.mockRestore();
+      diagnostics.setDiagnosticsClientConfig(null);
+    }
+  });
+});

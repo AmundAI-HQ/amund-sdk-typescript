@@ -66,6 +66,14 @@ const rateBuckets: Map<string, number[]> = new Map();
 const LOCAL_LOG_WINDOW_MS = 60_000;
 export const LOCAL_LOG_LIMIT_PER_WINDOW = 10;
 const localLogBuckets: Map<string, number[]> = new Map();
+/** 401/403 auth-rejection warning is rate-limited to once per process (amund-agile#453). */
+let authRejectedWarned = false;
+
+function claimAuthRejectedWarning(): boolean {
+  if (authRejectedWarned) return false;
+  authRejectedWarned = true;
+  return true;
+}
 
 // Payload caps — mirror apps/api/apps/diagnostics/schemas.py.
 export const MAX_STACK_ENTRIES = 64;
@@ -452,7 +460,11 @@ export function recordDrop(
     if (existing) existing.quantity += quantity;
     else counters.set(key, { reason, category, quantity });
 
-    if (
+    if (reason === REASON_AUTH_REJECTED) {
+      if (claimAuthRejectedWarning()) {
+        console.warn(dropWarning(reason, category, quantity, detail));
+      }
+    } else if (
       checkBucket(localLogBuckets, `drop:${key}`, LOCAL_LOG_LIMIT_PER_WINDOW, LOCAL_LOG_WINDOW_MS)
     ) {
       console.warn(dropWarning(reason, category, quantity, detail));
@@ -685,6 +697,11 @@ export async function flushOnce(): Promise<void> {
       return;
     }
     setLevel(response.headers.get("X-Amund-Diagnostics"));
+    if ((response.status === 401 || response.status === 403) && claimAuthRejectedWarning()) {
+      console.warn(
+        `amund: Amund rejected the API key (${response.status}): diagnostics could not be delivered. Check AMUND_API_KEY or get a new key in Settings → API keys.`,
+      );
+    }
     recordResult(response.ok);
   } catch {
     // The flush loop must outlive any single batch.
@@ -740,6 +757,7 @@ export function _resetForTesting(): void {
   clientConfig = null;
   rateBuckets.clear();
   localLogBuckets.clear();
+  authRejectedWarned = false;
   counters.clear();
   unsentNoKeyRuns = 0;
   retryingNoticeShown = false;
