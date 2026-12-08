@@ -451,3 +451,59 @@ describe("wrapOpenAI — responses.create", () => {
     expect(llm.name).toBe("openai.chat.completions.create");
   });
 });
+
+describe("amund-agile#448 — provider-reported cost parity (OpenRouter usage.cost)", () => {
+  it("extracts OpenRouter usage.cost into metadata.cost.provider_reported_usd", async () => {
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    const client = makeFakeClient(() => ({
+      id: "gen-openrouter",
+      model: "openai/gpt-4o-mini",
+      usage: {
+        prompt_tokens: 12,
+        completion_tokens: 8,
+        total_tokens: 20,
+        cost: 0.00042,
+      },
+      choices: [{ message: { role: "assistant", content: "hi" } }],
+    }));
+    const wrapped = wrapOpenAI(client);
+    await wrapped.chat.completions.create({
+      model: "openai/gpt-4o-mini",
+      messages: [{ role: "user", content: "hi" }],
+    });
+    await new Promise((r) => setTimeout(r, 10));
+
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const llm = last!.spans.find((s) => s.type === "llm") as Record<string, unknown>;
+    expect(llm.metadata).toMatchObject({
+      cost: {
+        provider_reported_usd: 0.00042,
+        source: "openrouter",
+      },
+    });
+  });
+
+  it("ignores negative or non-finite usage.cost", async () => {
+    amund.init({ apiKey: "av_x" }); // pragma: allowlist secret
+    const client = makeFakeClient(() => ({
+      id: "gen-bad",
+      model: "gpt-4o-mini",
+      usage: {
+        prompt_tokens: 10,
+        completion_tokens: 5,
+        cost: -1,
+      },
+      choices: [{ message: { role: "assistant", content: "hi" } }],
+    }));
+    const wrapped = wrapOpenAI(client);
+    await wrapped.chat.completions.create({
+      model: "gpt-4o-mini",
+      messages: [{ role: "user", content: "hi" }],
+    });
+    await new Promise((r) => setTimeout(r, 10));
+
+    const last = amund._getLastTraceForTesting() as { spans: Record<string, unknown>[] } | null;
+    const llm = last!.spans.find((s) => s.type === "llm") as Record<string, unknown>;
+    expect((llm.metadata as Record<string, unknown> | undefined)?.cost).toBeUndefined();
+  });
+});

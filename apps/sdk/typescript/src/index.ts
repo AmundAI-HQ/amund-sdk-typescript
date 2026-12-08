@@ -370,6 +370,9 @@ function buildSingleton(opts: InitOptions, redaction: RedactionConfig): Singleto
     }
     return null;
   }
+  if (/[\s\x00-\x1f\x7f]/.test(apiKey)) {
+    throw new Error("amund: AMUND_API_KEY must not contain whitespace or control characters");
+  }
   warnIfKeyMalformed(apiKey);
   const endpoint = resolveEndpoint(opts.endpoint);
   const flushIntervalSeconds = opts.flushIntervalSeconds ?? getFlushIntervalSeconds();
@@ -505,6 +508,10 @@ export function init(options: InitOptions = {}): void {
   // singleton state, so a misconfigured init leaves the previous client
   // intact and the spec scenario "no Client is constructed" holds.
   const redaction = buildRedactionConfig(options.redaction);
+  const candidateKey = options.apiKey ?? readApiKeyFromEnv();
+  if (candidateKey && /[\s\x00-\x1f\x7f]/.test(candidateKey)) {
+    throw new Error("amund: AMUND_API_KEY must not contain whitespace or control characters");
+  }
   setPropagateDefault(options.propagateTraceContext);
 
   try {

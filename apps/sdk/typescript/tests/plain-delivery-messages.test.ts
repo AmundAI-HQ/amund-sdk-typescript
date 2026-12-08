@@ -86,6 +86,13 @@ describe("API key shape check", () => {
     expect(warnings(warnSpy).some((l) => l.includes("looks malformed"))).toBe(false);
     amund._resetForTesting();
   });
+
+  it("init() rejects keys containing whitespace or control characters", () => {
+    amund._resetForTesting();
+    expect(() => amund.init({ apiKey: "mhq_bad\nkey" })).toThrow(/whitespace or control/); // pragma: allowlist secret
+    expect(() => amund.init({ apiKey: "mhq_bad key" })).toThrow(/whitespace or control/); // pragma: allowlist secret
+    amund._resetForTesting();
+  });
 });
 
 describe("OTLP path", () => {

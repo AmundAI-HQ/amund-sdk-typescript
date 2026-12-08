@@ -102,6 +102,7 @@ export interface OpenAiCompletionUsage {
   prompt_tokens?: number;
   completion_tokens?: number;
   total_tokens?: number;
+  cost?: number;
   prompt_tokens_details?: OpenAiCompletionUsageDetails;
   completion_tokens_details?: OpenAiCompletionUsageDetails;
   [key: string]: unknown;
@@ -321,6 +322,30 @@ function normaliseUsage(usage: any, isResponses: boolean): NormalisedUsage {
   return { inputTokens, outputTokens, cachedTokens, reasoningTokens, totalTokens };
 }
 
+function coerceFiniteNonNegative(value: unknown): number | undefined {
+  if (value === null || value === undefined || typeof value === "boolean") return undefined;
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n < 0) return undefined;
+  return n;
+}
+
+/**
+ * Extract provider-reported per-generation USD cost (OpenRouter `usage.cost`
+ * or LiteLLM `_hidden_params.response_cost`), mirroring Python's
+ * `adapters/base.py::extract_provider_reported_cost`.
+ */
+function extractProviderReportedCost(
+  response: any,
+): { costUsd: number; source: "openrouter" | "litellm" } | undefined {
+  const litellmCost = coerceFiniteNonNegative(response?._hidden_params?.response_cost);
+  if (litellmCost !== undefined) return { costUsd: litellmCost, source: "litellm" };
+
+  const openrouterCost = coerceFiniteNonNegative(response?.usage?.cost);
+  if (openrouterCost !== undefined) return { costUsd: openrouterCost, source: "openrouter" };
+
+  return undefined;
+}
+
 /**
  * Fill an llm span from a response (or a response rebuilt from a stream).
  * Best-effort, never throws.
@@ -358,6 +383,21 @@ function fillSpan(
         });
         if (cost !== undefined) span.cost_usd = cost;
       }
+    }
+    const providerCost = extractProviderReportedCost(response);
+    if (providerCost !== undefined) {
+      const existingCost =
+        span.metadata?.cost && typeof span.metadata.cost === "object"
+          ? (span.metadata.cost as Record<string, unknown>)
+          : {};
+      span.metadata = {
+        ...span.metadata,
+        cost: {
+          ...existingCost,
+          provider_reported_usd: providerCost.costUsd,
+          source: providerCost.source,
+        },
+      };
     }
     span.context_segments = safeExtractSegments(messages, params?.tools);
     // MHQ-858: prompt/response capture, parity with the Python adapter.
