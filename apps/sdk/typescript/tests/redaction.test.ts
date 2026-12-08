@@ -545,3 +545,24 @@ describe("provider-key parity table", () => {
     expect(redactString(row.input, cfg)).toBe(row.expected_output);
   });
 });
+
+describe("amund-agile#446 & #451 — JSON secret_assignment & India PII pack", () => {
+  it("preserves JSON structure when secret_assignment matches an unquoted value", () => {
+    const cfg = buildRedactionConfig();
+    const raw = JSON.stringify({ sample: { k: "password=hunter2" }, ok: true });
+    const redacted = redactString(raw, cfg);
+    expect(JSON.parse(redacted)).toEqual({ sample: { k: "[REDACTED:secret]" }, ok: true });
+  });
+
+  it("keeps India PII patterns off by default and redacts when opted in", () => {
+    const cfg = buildRedactionConfig();
+    const text = "aadhaar 2341 2345 1235 pan ABCDE1234F upi user.name@okaxis";
+    expect(redactString(text, cfg)).toBe(text);
+
+    const india = new Set(["aadhaar_in", "pan_in", "upi_in"]);
+    expect(redactString(text, cfg, india)).toBe(
+      "aadhaar [REDACTED:aadhaar] pan [REDACTED:pan] upi [REDACTED:upi]",
+    );
+    expect(redactString("bad 234123451234", cfg, india)).toBe("bad 234123451234");
+  });
+});

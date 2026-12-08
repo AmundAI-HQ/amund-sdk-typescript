@@ -44,6 +44,9 @@ export const PATTERN_ORDER: readonly string[] = [
   "phone_e164",
   "ssn_us",
   "ip_address",
+  "aadhaar_in",
+  "pan_in",
+  "upi_in",
   // Last: the value-shaped patterns above are more specific, so a JWT inside
   // `authorization: Bearer eyJ...` gets its own tag before this one runs.
   "secret_assignment",
@@ -57,8 +60,16 @@ export const MANDATORY_PATTERNS: ReadonlySet<string> = new Set([
   "ssn_us",
 ]);
 
+/** Opt-in India PII redaction pack (DPDP Act 2023). */
+export const INDIA_PII_PATTERNS: ReadonlySet<string> = new Set(["aadhaar_in", "pan_in", "upi_in"]);
+
 /** Patterns that ship disabled by default (opt-in). */
-export const DEFAULT_OFF_PATTERNS: ReadonlySet<string> = new Set(["ip_address"]);
+export const DEFAULT_OFF_PATTERNS: ReadonlySet<string> = new Set([
+  "ip_address",
+  "aadhaar_in",
+  "pan_in",
+  "upi_in",
+]);
 
 /**
  * Short replacement keys. The replacement format is `[REDACTED:<short>]`.
@@ -73,6 +84,9 @@ const SHORT_KEYS: Record<string, string> = {
   phone_e164: "phone",
   ssn_us: "ssn",
   ip_address: "ip",
+  aadhaar_in: "aadhaar",
+  pan_in: "pan",
+  upi_in: "upi",
   secret_assignment: "secret", // pragma: allowlist secret — a label, not a value
 };
 
@@ -101,7 +115,7 @@ export const SECRET_ASSIGNMENT_SOURCE =
   "access[-_]?token|refresh[-_]?token|id[-_]?token|session[-_]?token|" +
   "authorization|credentials?)[\"']?\\s*[=:]" +
   "|\\bsecret[\"']?\\s*=)" +
-  "\\s*(?:bearer\\s+)?(?:\"[^\"]*\"|'[^']*'|\\S+)";
+  "\\s*(?:bearer\\s+)?(?:\"[^\"]*\"|'[^']*'|\\[REDACTED:[a-z_]+\\]|[^\\s\"',}\\]]+)";
 
 const PATTERNS: Record<string, RegExp> = {
   api_key_prefixed: new RegExp(
@@ -158,6 +172,21 @@ const PATTERNS: Record<string, RegExp> = {
       "(?:\\.(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}" +
       "|(?:[A-F0-9]{1,4}:){2,7}[A-F0-9]{1,4}" +
       ")\\b",
+    "gi",
+  ),
+  aadhaar_in: new RegExp("(?<!\\d)[2-9]\\d{3}(?:[ \\-]\\d{4}[ \\-]\\d{4}|\\d{8})(?!\\d)", "g"),
+  pan_in: new RegExp("\\b[A-Z]{5}[0-9]{4}[A-Z]\\b", "g"),
+  upi_in: new RegExp(
+    "\\b[A-Za-z0-9._-]+@(?:" +
+      "ok(?:axis|hdfcbank|icici|sbi)|ybl|ibl|axl|paytm|upi|apl|pingpay|" +
+      "icici|sbi|hdfcbank|axisbank|kotak|indus|federal|yesbank|barodampay|" +
+      "aubank|idfcbank|rbl|hsbc|citi|dbs|sc|jupiteraxis|slice|ikwik|" +
+      "airtel|jio|postbank|freecharge|mobikwik|amazonpay|rapl|" +
+      "waaxis|wahdfcbank|waicici|wasbi|pnb|boi|cnrb|unionbank|indianbank|" +
+      "kvb|sib|bandhan|equitas|mahb|tjsb|dlb|kbl|ujjivan|fbl|payzapp|" +
+      "abfspay|fam|naviaxis|ptaxis|pthdfc|ptsbi|ptyes|yapl|superyes|" +
+      "timecosmos|tapicici" +
+      ")\\b(?!\\.[A-Za-z])",
     "gi",
   ),
   // MHQ-973 — key-context secret assignment. Every pattern above is
@@ -299,6 +328,44 @@ function luhnValid(s: string): boolean {
 }
 
 /* ------------------------------------------------------------------------ */
+/*  Verhoeff check (Indian Aadhaar)                                          */
+/* ------------------------------------------------------------------------ */
+
+const VERHOEFF_D = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+  [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+  [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+  [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
+  [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+  [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
+  [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+  [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+  [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+];
+const VERHOEFF_P = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+  [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+  [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+  [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
+  [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+  [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
+  [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+];
+
+export function verhoeffValid(s: string): boolean {
+  const digits = s.replace(/\D/g, "");
+  if (digits.length !== 12 || digits[0] === "0" || digits[0] === "1") return false;
+  let c = 0;
+  for (let i = 0; i < digits.length; i++) {
+    const ch = digits.charCodeAt(digits.length - 1 - i) - 48;
+    c = VERHOEFF_D[c]![VERHOEFF_P[i % 8]![ch]!]!;
+  }
+  return c === 0;
+}
+
+/* ------------------------------------------------------------------------ */
 /*  String redactor                                                          */
 /* ------------------------------------------------------------------------ */
 
@@ -327,6 +394,7 @@ const ID_SHIELDED_PATTERNS: ReadonlySet<string> = new Set([
   "phone_us",
   "phone_e164",
   "ssn_us",
+  "aadhaar_in",
 ]);
 const ID_TOKEN = new RegExp(
   "(?<![\\w@.])(?:" +
@@ -385,6 +453,8 @@ export function redactString(
     let text = ID_SHIELDED_PATTERNS.has(key) ? shieldIds(out, protectedIds) : out;
     if (key === "credit_card") {
       text = text.replace(re, (m) => (luhnValid(m) ? replacement : m));
+    } else if (key === "aadhaar_in") {
+      text = text.replace(re, (m) => (verhoeffValid(m) ? replacement : m));
     } else {
       text = text.replace(re, replacement);
     }

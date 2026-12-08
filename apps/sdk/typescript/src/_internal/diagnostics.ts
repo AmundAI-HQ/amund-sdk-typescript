@@ -412,6 +412,10 @@ function redactedMessage(error: unknown): string {
     }
     // Fresh RegExp per call: a `g`-flagged instance carries `lastIndex`.
     raw = raw.replace(new RegExp(SECRET_ASSIGNMENT_SOURCE, "gi"), "[REDACTED:secret]");
+    // Scrub Authorization / Bearer header values even when no `authorization:`
+    // prefix is present (e.g. fetch/Headers invalid header value errors).
+    raw = raw.replace(/(b?['"]bearer\s+)[^'"]+(['"])/gi, "$1[REDACTED:secret]$2");
+    raw = raw.replace(/\bbearer\s+\S+/gi, "Bearer [REDACTED:secret]");
   } catch {
     return "<redaction unavailable>";
   }
