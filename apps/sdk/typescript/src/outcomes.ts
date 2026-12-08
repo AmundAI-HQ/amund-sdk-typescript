@@ -203,10 +203,56 @@ export function serializeOutcomeEvent(event: RecordOutcomeByKeyEvent): Record<st
   return wire;
 }
 
-async function postByKeyJson(
+/** Max attempts per by-key POST (first try plus two retries). */
+const MAX_OUTCOME_ATTEMPTS = 3;
+const OUTCOME_BACKOFF_BASE_MS = 250;
+/** `Retry-After` is honoured up to this cap, so total sleep stays under ~5 s. */
+const OUTCOME_RETRY_AFTER_CAP_MS = 2_000;
+
+class OutcomeHttpError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly retryAfterMs?: number,
+  ) {
+    super(message);
+    this.name = "OutcomeHttpError";
+  }
+}
+
+function parseRetryAfterMs(raw: string | null): number | undefined {
+  if (!raw) return undefined;
+  const seconds = Number(raw.trim());
+  if (!Number.isFinite(seconds) || seconds < 0) return undefined;
+  return Math.min(seconds * 1000, OUTCOME_RETRY_AFTER_CAP_MS);
+}
+
+/** Retry on network errors/timeouts, 5xx and 429. Never on other 4xx. */
+function isRetryableOutcomeError(err: unknown): boolean {
+  if (err instanceof OutcomeHttpError) return err.status >= 500 || err.status === 429;
+  return true; // fetch rejected: network error or abort/timeout
+}
+
+function outcomeBackoffMs(attempt: number): number {
+  return OUTCOME_BACKOFF_BASE_MS * 2 ** (attempt - 1) * (0.5 + Math.random());
+}
+
+function generateEventId(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (typeof c?.randomUUID === "function") return c.randomUUID();
+  return `sdk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/** Fix an `event_id` on every event that lacks one, so retries reuse it (server dedups on it). */
+function withEventId(event: RecordOutcomeByKeyEvent): RecordOutcomeByKeyEvent {
+  if (event.eventId ?? event.event_id) return event;
+  return { ...event, eventId: generateEventId() };
+}
+
+async function postByKeyOnce(
   url: string,
   apiKey: string,
-  body: Record<string, unknown>,
+  payload: string,
   timeoutMs: number,
 ): Promise<unknown> {
   const controller = new AbortController();
@@ -220,7 +266,7 @@ async function postByKeyJson(
         "Content-Type": "application/json",
         "User-Agent": `amund-typescript/${SDK_VERSION}`,
       },
-      body: JSON.stringify(body),
+      body: payload,
       signal: controller.signal,
     });
   } finally {
@@ -234,11 +280,33 @@ async function postByKeyJson(
     } catch {
       // ignore body read errors
     }
-    throw new Error(
+    throw new OutcomeHttpError(
       `amund: POST ${OUTCOMES_BY_KEY_PATH} failed with HTTP ${resp.status}${detail ? `: ${detail}` : ""}`,
+      resp.status,
+      parseRetryAfterMs(resp.headers.get("Retry-After")),
     );
   }
   return resp.json();
+}
+
+async function postByKeyJson(
+  url: string,
+  apiKey: string,
+  body: Record<string, unknown>,
+  timeoutMs: number,
+): Promise<unknown> {
+  const payload = JSON.stringify(body);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await postByKeyOnce(url, apiKey, payload, timeoutMs);
+    } catch (err) {
+      if (attempt >= MAX_OUTCOME_ATTEMPTS || !isRetryableOutcomeError(err)) throw err;
+      const wait =
+        (err instanceof OutcomeHttpError ? err.retryAfterMs : undefined) ??
+        outcomeBackoffMs(attempt);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
 }
 
 /** @internal Execute one or more `POST /api/v1/outcomes/by-key` requests. */
@@ -256,13 +324,26 @@ export async function sendRecordOutcomesByKey(
       return { results: [] };
     }
     const allResults: RecordOutcomeByKeyResult[] = [];
-    for (let i = 0; i < input.length; i += MAX_OUTCOME_EVENTS_PER_BATCH) {
-      const chunk = input.slice(i, i + MAX_OUTCOME_EVENTS_PER_BATCH).map(serializeOutcomeEvent);
+    // Fix event ids before chunking so a retried chunk resends the same ids.
+    const events = input.map(withEventId);
+    let written = 0;
+    for (let i = 0; i < events.length; i += MAX_OUTCOME_EVENTS_PER_BATCH) {
+      const chunk = events.slice(i, i + MAX_OUTCOME_EVENTS_PER_BATCH).map(serializeOutcomeEvent);
       const body: Record<string, unknown> = { events: chunk };
       if (options.dryRun) body.dry_run = true;
-      const data = (await postByKeyJson(url, apiKey, body, timeoutMs)) as {
-        results?: RecordOutcomeByKeyResult[];
-      };
+      let data: { results?: RecordOutcomeByKeyResult[] };
+      try {
+        data = (await postByKeyJson(url, apiKey, body, timeoutMs)) as typeof data;
+      } catch (err) {
+        if (written > 0) {
+          const msg = err instanceof Error ? err.message : String(err);
+          throw new Error(
+            `${msg} (${written} of ${events.length} events were already written before this failure)`,
+          );
+        }
+        throw err;
+      }
+      written += chunk.length;
       if (Array.isArray(data?.results)) {
         allResults.push(...data.results);
       }
@@ -270,7 +351,7 @@ export async function sendRecordOutcomesByKey(
     return { results: allResults };
   }
 
-  const singleBody = serializeOutcomeEvent(input as RecordOutcomeByKeyEvent);
+  const singleBody = serializeOutcomeEvent(withEventId(input as RecordOutcomeByKeyEvent));
   if (options.dryRun) singleBody.dry_run = true;
   return (await postByKeyJson(url, apiKey, singleBody, timeoutMs)) as RecordOutcomeByKeyResult;
 }
