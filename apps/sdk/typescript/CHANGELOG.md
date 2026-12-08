@@ -12,6 +12,12 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-08
+
+Stable release of the release candidate below, with no code changes. Accepted on dev on
+2026-12-08: installed from the registry, a traced run landed, `record_outcome_by_key` was applied
+to it after two forced HTTP 502s (same `event_id` on all three attempts), and a 422 was not retried.
+
 ## [0.11.0-rc.2] — 2026-12-08
 
 Fixes a silent loss in `recordOutcomeByKey` found in live QA (amund-agile#439).
