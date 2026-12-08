@@ -211,7 +211,7 @@ export const version = SDK_VERSION;
 export interface InitOptions extends HarnessOptions {
   /** API key (starts with "mhq_"). Required if no `AMUND_API_KEY` env var. */
   apiKey?: string;
-  /** Full ingestion URL. Defaults to the production Railway endpoint. */
+  /** Full ingestion URL. Defaults to `https://api.amundai.com/api/v1/traces/batch`. */
   endpoint?: string;
   /** Seconds between batch flushes. Default: 2. */
   flushIntervalSeconds?: number;
@@ -705,8 +705,15 @@ export function setProcessId(processId: string): void {
  * or `AMUND_ENDPOINT` (handling bare origins and full `/traces/batch` or
  * `/v1/traces` ingest URLs).
  *
- * Non-invasive: returns `null` (never throws) when `AMUND_DISABLED` is set,
- * no API key is configured, or the request fails. Mirrors Python's
+ * Transient failures are retried: up to 3 attempts per request with a short
+ * jittered backoff, on network errors, timeouts, HTTP 5xx and 429 (honouring a
+ * capped `Retry-After`). Other 4xx are never retried. When an event has no
+ * `eventId`, one is generated before the first attempt, so a retry cannot
+ * double-write (the API dedups on `event_id`). If a later chunk of a batch
+ * fails, the log says how many events were already written.
+ *
+ * Non-invasive: resolves `null` (never throws) when `AMUND_DISABLED` is set,
+ * no API key is configured, or the request still fails after retries. Mirrors Python's
  * `amund.record_outcome_by_key()`.
  */
 export function recordOutcomeByKey(

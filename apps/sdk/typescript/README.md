@@ -132,6 +132,41 @@ ENV AMUND_GIT_REVISION=$GIT_SHA
 `OTEL_RESOURCE_ATTRIBUTES=service.version=2.4.1`); there is no `init()` option for it.
 Both are detected once at `init()` and cached.
 
+## Reporting outcomes from your backend
+
+`recordOutcomeByKey` reports a business outcome against a record id, with no
+active trace needed. Use the same id you passed to `linkRecord`.
+
+```ts
+await amund.recordOutcomeByKey({
+  keyType: "zendesk_ticket",
+  keyValue: "4812",
+  success: true,
+  outcome: "refunded",
+});
+```
+
+Pass an array to send many events (100 per request). Transient errors (network,
+timeout, 5xx, 429) are retried up to 3 times. If you do not pass `eventId`, the
+SDK generates one before the first attempt, so a retry never double-writes. The
+call resolves `null` on failure and never throws.
+
+## Passing process context between agents (opt-in baggage)
+
+To keep one business process together across agent hops, put the process id and
+record keys in a W3C `baggage` header. Amund never does this for you, because
+`baggage` is forwarded to every downstream service. Use it only on trusted
+internal calls.
+
+```ts
+// caller
+const headers = amund.injectProcessBaggage({}); // uses the active run's process id and record keys
+await fetch(internalAgentUrl, { headers });
+
+// receiver
+const ctx = amund.extractProcessBaggage(req.headers); // links keys to the active run
+```
+
 ## OTLP attribute names
 
 Spans and the resource are exported with `amund.*` attributes only. `amund.harness.*` (below) is

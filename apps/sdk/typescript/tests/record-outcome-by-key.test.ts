@@ -293,3 +293,81 @@ describe("recordOutcomeByKey — non-invasive guards", () => {
     expect(res).toBeNull();
   });
 });
+
+describe("recordOutcomeByKey — retries and event_id", () => {
+  const okResponse = () =>
+    new Response(JSON.stringify(fakeResult()), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+
+  function mockFetch(responses: Array<() => Response>) {
+    const bodies: Array<Record<string, unknown>> = [];
+    let i = 0;
+    globalThis.fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      const make = responses[Math.min(i, responses.length - 1)]!;
+      i += 1;
+      return make();
+    }) as typeof globalThis.fetch;
+    return bodies;
+  }
+
+  const event = { keyType: "order", keyValue: "1", success: true };
+
+  beforeEach(() => {
+    process.env.AMUND_API_KEY = "mhq_test_key"; // pragma: allowlist secret
+  });
+
+  it("retries a 502 then succeeds, reusing the generated event_id", async () => {
+    const bodies = mockFetch([() => new Response("bad gateway", { status: 502 }), okResponse]);
+    const res = await amund.recordOutcomeByKey(event);
+    expect(res).not.toBeNull();
+    expect(bodies).toHaveLength(2);
+    expect(typeof bodies[0]!.event_id).toBe("string");
+    expect(bodies[0]!.event_id).toBeTruthy();
+    expect(bodies[1]!.event_id).toBe(bodies[0]!.event_id);
+  });
+
+  it("does not retry a 422", async () => {
+    const bodies = mockFetch([() => new Response("unprocessable", { status: 422 })]);
+    const res = await amund.recordOutcomeByKey(event);
+    expect(res).toBeNull();
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("retries a 429 and honours Retry-After", async () => {
+    const bodies = mockFetch([
+      () => new Response("slow down", { status: 429, headers: { "Retry-After": "1" } }),
+      okResponse,
+    ]);
+    const start = Date.now();
+    const res = await amund.recordOutcomeByKey(event);
+    expect(res).not.toBeNull();
+    expect(bodies).toHaveLength(2);
+    expect(Date.now() - start).toBeGreaterThanOrEqual(950);
+  });
+
+  it("preserves a caller-supplied event_id", async () => {
+    const bodies = mockFetch([() => new Response("oops", { status: 503 }), okResponse]);
+    await amund.recordOutcomeByKey({ ...event, eventId: "caller-evt-1" });
+    expect(bodies.map((b) => b.event_id)).toEqual(["caller-evt-1", "caller-evt-1"]);
+  });
+
+  it("resolves null after 3 failed attempts", async () => {
+    const bodies = mockFetch([() => new Response("down", { status: 500 })]);
+    const res = await amund.recordOutcomeByKey(event);
+    expect(res).toBeNull();
+    expect(bodies).toHaveLength(3);
+    expect(new Set(bodies.map((b) => b.event_id)).size).toBe(1);
+  });
+
+  it("generates distinct event_ids per event in a batch and reuses them on retry", async () => {
+    const bodies = mockFetch([() => new Response("bad", { status: 502 }), okResponse]);
+    await amund.recordOutcomeByKey([event, { ...event, keyValue: "2" }]);
+    const first = (bodies[0] as { events: Array<{ event_id: string }> }).events;
+    const second = (bodies[1] as { events: Array<{ event_id: string }> }).events;
+    expect(first[0]!.event_id).not.toBe(first[1]!.event_id);
+    expect(second.map((e) => e.event_id)).toEqual(first.map((e) => e.event_id));
+  });
+});

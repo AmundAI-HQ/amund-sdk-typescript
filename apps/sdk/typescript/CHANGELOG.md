@@ -12,14 +12,38 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
-## [0.10.0] — not yet published
+## [0.11.0-rc.2] — 2026-12-08
+
+Fixes a silent loss in `recordOutcomeByKey` found in live QA (amund-agile#439).
+
+- `recordOutcomeByKey` now retries transient failures: up to 3 attempts per request with a short
+  jittered backoff, on network errors, timeouts, HTTP 5xx and 429. A `Retry-After` header is honoured
+  up to 2 s. Other 4xx are never retried. Total retry sleep stays under 5 s.
+- Every event now gets an `event_id` (a UUID) before the first attempt when you do not pass one. The
+  API dedups on `event_id`, so a retry cannot double-write.
+- When a later chunk of a batch fails, the error log says how many events were already written.
+- The call still resolves `null` on failure and never throws. There are no new options.
+- Docs: the `endpoint` option default is `https://api.amundai.com/api/v1/traces/batch`.
+
+## [0.11.0-rc.1]
+
+- New `recordOutcomeByKey(event | events, options?)`: report a business outcome (paid, refunded,
+  resolved) against a record id from your backend, with no trace needed. Calls
+  `POST /api/v1/outcomes/by-key`, sends at most 100 events per request, and resolves `null` instead
+  of throwing.
+- New opt-in W3C baggage helpers for multi-agent hops: `injectProcessBaggage(headers, options?)`
+  writes `amund.process_id` and `amund.record_key.<type>` into a `baggage` header, and
+  `extractProcessBaggage(headers)` reads them back and links them to the active run. Amund never
+  attaches `baggage` on its own, because it travels to third-party services. Other `baggage`
+  entries are preserved.
+
+## [0.10.0] — released (`latest` on npm)
 
 **Breaking: every Morse name is now Amund, with no aliases** (founder decision 2026-12-06, a clean
 break while there are no external customers). Every name a user can import, set, send or receive
 changed. There are no deprecated aliases and no compatibility package.
 
-**Do not publish until the Amund API accepts the `X-Amund-*` headers and `amund.*` keys in prod.**
-0.10.0 sends only the new names.
+0.10.0 sends only the new names. The Amund API accepts them in prod since 2026-12-07.
 
 ### Public exports
 
