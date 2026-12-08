@@ -43,8 +43,7 @@ Fixes a silent loss in `recordOutcomeByKey` found in live QA (amund-agile#439).
 break while there are no external customers). Every name a user can import, set, send or receive
 changed. There are no deprecated aliases and no compatibility package.
 
-**Do not publish until the Amund API accepts the `X-Amund-*` headers and `amund.*` keys in prod.**
-0.10.0 sends only the new names.
+0.10.0 sends only the new names. The Amund API accepts them in prod since 2026-12-07.
 
 ### Public exports
 
