@@ -24,6 +24,7 @@ import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { getEndpoint, getHttpExcludeHosts, PROD_API_HOSTS } from "./env";
 import { admitInfraCall, errorLabel } from "./infra-shared";
 import { getActiveTraceState, startDetachedSpan, type DetachedSpan } from "./tracing";
+import { classifyHttpCall } from "../instrumentation/http-classifier";
 
 // Same list, and same reasons, as Python's `_DEFAULT_EXCLUDED_HOSTS`.
 const DEFAULT_EXCLUDED_HOSTS = [
@@ -61,12 +62,40 @@ function isDependencyFailure(code: number): boolean {
   return code >= 500 || code === 408 || code === 429;
 }
 
-function open(method: unknown, host: string | null): DetachedSpan | null {
+function isInsideFrameworkRetriever(): boolean {
+  try {
+    const state = getActiveTraceState();
+    if (state === null) return false;
+    if ((state.activeRetrieverSpans ?? 0) > 0) return true;
+    return state.spanStack.some((s) => s.type === "retriever" || s.type === "memory");
+  } catch {
+    return false;
+  }
+}
+
+function open(method: unknown, host: string | null, path?: string): DetachedSpan | null {
   // Untraced calls (the common case) stop here, before any string work.
   if (getActiveTraceState() === null) return null;
   if (!host || isExcluded(host)) return null;
-  if (!admitInfraCall("http")) return null;
   const verb = typeof method === "string" && method ? method.toUpperCase() : "GET";
+  const memoryType = path ? classifyHttpCall(host, path) : undefined;
+  if (memoryType === "retrieval" || memoryType === "store") {
+    // amund-agile#576: suppress duplicate capture when a LangChain/LangGraph
+    // retriever callback is already recording this retrieval step.
+    if (isInsideFrameworkRetriever()) return null;
+    if (!admitInfraCall("http")) return null;
+    const isRetrieval = memoryType === "retrieval";
+    return startDetachedSpan({
+      name: `${verb} ${host}`,
+      type: isRetrieval ? "retriever" : "memory",
+      metadata: {
+        memory_type: memoryType,
+        memory_op_type: isRetrieval ? "retrieve" : "extract",
+        "http.request.method": verb,
+      },
+    });
+  }
+  if (!admitInfraCall("http")) return null;
   return startDetachedSpan({ name: `${verb} ${host}`, type: "http" });
 }
 
@@ -90,7 +119,7 @@ function close(request: object, statusCode?: unknown, error?: unknown): void {
 
 /* --- node:http / node:https ------------------------------------------- */
 
-type NodeRequest = { host?: string; method?: string };
+type NodeRequest = { host?: string; method?: string; path?: string };
 
 const onNodeStart = (message: unknown): void => {
   try {
@@ -98,7 +127,8 @@ const onNodeStart = (message: unknown): void => {
     const request = (message as { request?: NodeRequest }).request;
     if (!request) return;
     const host = typeof request.host === "string" ? request.host.toLowerCase() : null;
-    const det = open(request.method, host);
+    const path = typeof request.path === "string" ? request.path : undefined;
+    const det = open(request.method, host, path);
     if (det) pending.set(request, det);
   } catch {
     // ignore
@@ -120,14 +150,15 @@ const onNodeError = (message: unknown): void => {
 
 /* --- undici (fetch) --------------------------------------------------- */
 
-type UndiciRequest = { origin?: unknown; method?: string };
+type UndiciRequest = { origin?: unknown; method?: string; path?: string };
 
 const onUndiciCreate = (message: unknown): void => {
   try {
     if (getActiveTraceState() === null) return;
     const request = (message as { request?: UndiciRequest }).request;
     if (!request) return;
-    const det = open(request.method, hostOf(request.origin));
+    const path = typeof request.path === "string" ? request.path : undefined;
+    const det = open(request.method, hostOf(request.origin), path);
     if (det) pending.set(request, det);
   } catch {
     // ignore

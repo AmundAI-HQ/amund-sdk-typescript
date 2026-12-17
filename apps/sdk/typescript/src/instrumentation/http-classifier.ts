@@ -13,21 +13,43 @@ export type MemoryType = "retrieval" | "store";
 
 /** Each entry: [hostPattern, pathPattern, memoryType]. */
 const VECTOR_STORE_PATTERNS_RAW: ReadonlyArray<readonly [string, string, MemoryType]> = [
+  // Pinecone REST (classic + integrated records API)
   [String.raw`.*\.pinecone\.io`, String.raw`/query`, "retrieval"],
+  [String.raw`.*\.pinecone\.io`, String.raw`/records/namespaces/.+/search`, "retrieval"],
   [String.raw`.*\.pinecone\.io`, String.raw`/vectors/upsert`, "store"],
+  [String.raw`.*\.pinecone\.io`, String.raw`/records/namespaces/.+/upsert`, "store"],
+  // Weaviate REST (legacy v2/v3 / explicit REST; v3/v4 gRPC is not visible to HTTP hooks)
   [String.raw`.*\.weaviate\.network`, String.raw`/v1/graphql`, "retrieval"],
   [String.raw`.*\.weaviate\.network`, String.raw`/v1/objects`, "store"],
   // Chroma v4 (chromadb < 0.5)
-  [String.raw`localhost|127\.0\.0\.1`, String.raw`/api/v1/collections/.*/query`, "retrieval"],
-  // Chroma 0.5+
   [
-    String.raw`localhost|127\.0\.0\.1`,
-    String.raw`/api/v2/tenants/.*/collections/.*/query`,
+    String.raw`localhost|127\.0\.0\.1|.*\.trychroma\.com`,
+    String.raw`/api/v1/collections/.+/query`,
     "retrieval",
   ],
-  // Qdrant (cloud or local)
-  [String.raw`.*\.qdrant\.io|localhost`, String.raw`/collections/.*/points/search`, "retrieval"],
-  [String.raw`.*\.qdrant\.io|localhost`, String.raw`/collections/.*/points`, "store"],
+  [
+    String.raw`localhost|127\.0\.0\.1|.*\.trychroma\.com`,
+    String.raw`/api/v1/collections/.+/(?:add|upsert)`,
+    "store",
+  ],
+  // Chroma 0.5+ / 1.x
+  [
+    String.raw`localhost|127\.0\.0\.1|.*\.trychroma\.com`,
+    String.raw`/api/v2/tenants/.+/collections/.+/query`,
+    "retrieval",
+  ],
+  [
+    String.raw`localhost|127\.0\.0\.1|.*\.trychroma\.com`,
+    String.raw`/api/v2/tenants/.+/collections/.+/(?:add|upsert)`,
+    "store",
+  ],
+  // Qdrant HTTP (cloud or local; gRPC client is not visible to HTTP hooks)
+  [
+    String.raw`.*\.qdrant\.io|localhost|127\.0\.0\.1`,
+    String.raw`/collections/.+/points/(?:search|query)`,
+    "retrieval",
+  ],
+  [String.raw`.*\.qdrant\.io|localhost|127\.0\.0\.1`, String.raw`/collections/.+/points`, "store"],
 ];
 
 /** Compiled once at module load. Patterns are anchored to match the whole string (Python's `fullmatch`). */
@@ -37,17 +59,35 @@ const COMPILED_PATTERNS: ReadonlyArray<readonly [RegExp, RegExp, MemoryType]> =
       [new RegExp(`^(?:${host})$`), new RegExp(`^(?:${path})$`), memoryType] as const,
   );
 
+function normalizeHost(host: string): string {
+  const h = host.trim().toLowerCase();
+  if (h.startsWith("[")) {
+    const end = h.indexOf("]");
+    return end !== -1 ? h.slice(1, end) : h;
+  }
+  const colon = h.indexOf(":");
+  return colon !== -1 ? h.slice(0, colon) : h;
+}
+
+function normalizePath(path: string): string {
+  const noQuery = path.split("?", 1)[0]?.split("#", 1)[0] ?? "";
+  return noQuery.length > 1 ? noQuery.replace(/\/+$/, "") : noQuery;
+}
+
 /**
  * Return `memory_type` ("retrieval" or "store") if the URL matches a known
  * vector store, or `undefined` when no pattern matches or an error occurs.
  *
- * @param host Hostname (and optional port) of the HTTP request, e.g. "api.pinecone.io".
- * @param path URL path component, e.g. "/query".
+ * @param host Hostname (and optional `:port`) of the HTTP request, e.g. "api.pinecone.io".
+ * @param path URL path component (optional `?query` is stripped), e.g. "/query".
  */
 export function classifyHttpCall(host: string, path: string): MemoryType | undefined {
   try {
+    if (!host || !path) return undefined;
+    const normHost = normalizeHost(host);
+    const normPath = normalizePath(path);
     for (const [hostPat, pathPat, memoryType] of COMPILED_PATTERNS) {
-      if (hostPat.test(host) && pathPat.test(path)) {
+      if (hostPat.test(normHost) && pathPat.test(normPath)) {
         return memoryType;
       }
     }
