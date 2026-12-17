@@ -175,4 +175,30 @@ describe("vector-store HTTP capture (amund-agile#576)", () => {
     const vecSpans = captured.filter((s) => s.type === "retriever" || s.type === "memory");
     expect(vecSpans).toHaveLength(1);
   });
+
+  it("suppresses duplicate span for nested LangChain retriever opened with withParentSpan", async () => {
+    const handler = new AmundCallbackHandler();
+    const captured = await inTrace("lc-nested-dedup-ts", async () => {
+      handler.handleChainStart({ id: ["RetrievalQA"] }, { query: "hi" }, "run-chain");
+      handler.handleRetrieverStart({ id: ["QdrantRetriever"] }, "hello", "run-child", "run-chain");
+      const r1 = await fetch(`${baseUrl}/collections/kb/points/query`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      await r1.text();
+      handler.handleRetrieverEnd([], "run-child");
+      handler.handleChainEnd({ result: "ok" }, "run-chain");
+
+      // Direct call after retriever ends must still be captured
+      const r2 = await fetch(`${baseUrl}/collections/kb/points/query`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      await r2.text();
+    });
+
+    const vecSpans = captured.filter((s) => s.type === "retriever" || s.type === "memory");
+    expect(vecSpans).toHaveLength(2);
+    expect(vecSpans.filter((s) => s.name.startsWith("POST "))).toHaveLength(1);
+  });
 });

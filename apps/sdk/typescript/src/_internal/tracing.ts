@@ -90,6 +90,8 @@ export interface TraceState {
   frameworkRoot?: string;
   spanStack: SpanData[];
   completedSpans: SpanData[];
+  /** Active non-detached retriever/memory spans (including withParentSpan children). */
+  activeRetrieverSpans?: number;
   // Mutable outcome fields — set by `run()` callers via the returned handle.
   success?: boolean;
   outcome?: string;
@@ -1255,9 +1257,18 @@ export function startSpan(opts: SpanOptions): SpanHandle | null {
   };
   const startMono = nowMonotonic();
   if (explicitParent === undefined) state.spanStack.push(span);
+  const isRetrievalSpan = span.type === "retriever" || span.type === "memory";
+  if (isRetrievalSpan) {
+    state.activeRetrieverSpans = (state.activeRetrieverSpans ?? 0) + 1;
+  }
+  let retrievalDecremented = false;
   return {
     span,
     end(error?: unknown): void {
+      if (isRetrievalSpan && !retrievalDecremented) {
+        retrievalDecremented = true;
+        state.activeRetrieverSpans = Math.max(0, (state.activeRetrieverSpans ?? 1) - 1);
+      }
       // Pop only if still on top — defensive against out-of-order ends.
       if (state.spanStack[state.spanStack.length - 1] === span) {
         state.spanStack.pop();

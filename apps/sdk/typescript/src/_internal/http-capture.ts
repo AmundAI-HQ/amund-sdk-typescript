@@ -66,6 +66,7 @@ function isInsideFrameworkRetriever(): boolean {
   try {
     const state = getActiveTraceState();
     if (state === null) return false;
+    if ((state.activeRetrieverSpans ?? 0) > 0) return true;
     return state.spanStack.some((s) => s.type === "retriever" || s.type === "memory");
   } catch {
     return false;
