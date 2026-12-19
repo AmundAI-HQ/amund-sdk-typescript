@@ -64,6 +64,7 @@ import {
   type TelemetryEvent,
   getQuotaState as _getQuotaState,
   _resetQuotaStateForTesting,
+  type DeliveryStats,
   type QuotaState,
 } from "./_internal/transport";
 import {
@@ -134,7 +135,7 @@ import {
 
 export type { SpanData, SpanType, SpanStatus, ContextSegment } from "./_internal/spans";
 export type { RunHandle, RunOptions, SpanHandle, SpanOptions };
-export type { QuotaState };
+export type { DeliveryStats, QuotaState };
 export type { RedactionOptions, RedactionConfig } from "./_internal/redaction";
 export {
   BAGGAGE_PROCESS_ID_KEY,
@@ -869,16 +870,50 @@ export function spanAsync<T>(
   return _spanAsync(options, fn);
 }
 
-/** Block until all queued events have been sent. Silent on uninit / errors. */
-export const flush = absorbErrorsAsync(
-  async (): Promise<void> => {
-    if (singleton !== null) {
-      await singleton.transport.flush();
-      await getOtelEngine().flush();
-    }
+const EMPTY_DELIVERY_STATS: DeliveryStats = {
+  spansSent: 0,
+  spansDropped: 0,
+  inFlight: 0,
+  queued: 0,
+  lastExportError: null,
+  lastExportErrorAt: null,
+  lastExportSuccessAt: null,
+};
+
+const _flushInner = absorbErrorsAsync(
+  async (timeoutMs?: number): Promise<boolean> => {
+    if (singleton === null) return true;
+    const ok = await singleton.transport.flush(timeoutMs);
+    await getOtelEngine().flush();
+    return ok;
   },
   { fingerprint: "amund.flush" },
 );
+
+/**
+ * Block until all queued events and in-flight batches finish exporting.
+ * Returns `true` when uninitialized or when all queued batches were delivered
+ * within `timeoutMs`; returns `false` on drop or timeout (amund-agile#615).
+ */
+export async function flush(timeoutMs?: number): Promise<boolean> {
+  return (await _flushInner(timeoutMs)) === true;
+}
+
+const _deliveryStatsInner = absorbErrorsSync(
+  (): DeliveryStats => {
+    if (singleton === null) return { ...EMPTY_DELIVERY_STATS };
+    return singleton.transport.deliveryStats();
+  },
+  { fingerprint: "amund.delivery_stats" },
+);
+
+/**
+ * Snapshot of local SDK delivery counters and last export error (amund-agile#615).
+ * Returns zeroed counters when uninitialized so callers need no null checks.
+ */
+export function deliveryStats(): DeliveryStats {
+  return _deliveryStatsInner() ?? { ...EMPTY_DELIVERY_STATS };
+}
 
 /**
  * Latest ingest quota / rate-limit state observed by the SDK, or `null`.

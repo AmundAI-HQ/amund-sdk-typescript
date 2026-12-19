@@ -42,6 +42,18 @@ import {
   REASON_SEND_FAILED,
   REASON_SHUTDOWN_DROP,
 } from "./diagnostics";
+import { redactSecretAssignments } from "./redaction";
+
+/** Local SDK delivery counters snapshot (amund-agile#615). */
+export interface DeliveryStats {
+  spansSent: number;
+  spansDropped: number;
+  inFlight: number;
+  queued: number;
+  lastExportError: string | null;
+  lastExportErrorAt: number | null;
+  lastExportSuccessAt: number | null;
+}
 
 // Injected at build time by tsup from package.json — see tsup.config.ts.
 // The version is declared in exactly one place (package.json); a copy here
@@ -351,6 +363,14 @@ export class BatchTransport {
   private closed = false;
   private inflight: Promise<void> | null = null;
 
+  // amund-agile#615: local delivery counters.
+  private spansSent = 0;
+  private spansDropped = 0;
+  private inFlightCount = 0;
+  private lastExportError: string | null = null;
+  private lastExportErrorAt: number | null = null;
+  private lastExportSuccessAt: number | null = null;
+
   constructor(opts: BatchTransportOptions) {
     this.endpoint = opts.endpoint;
     this.apiKey = opts.apiKey;
@@ -374,16 +394,43 @@ export class BatchTransport {
     }
   }
 
+  private recordDeliverySent(count: number): void {
+    this.spansSent += count;
+    this.lastExportSuccessAt = Date.now() / 1000;
+  }
+
+  private recordDeliveryDrop(count: number, error: string): void {
+    this.spansDropped += count;
+    const safe = redactSecretAssignments(error || "export_failed").slice(0, 256);
+    this.lastExportError = safe;
+    this.lastExportErrorAt = Date.now() / 1000;
+  }
+
+  /** Snapshot of local delivery counters and last export error (amund-agile#615). */
+  deliveryStats(): DeliveryStats {
+    return {
+      spansSent: this.spansSent,
+      spansDropped: this.spansDropped,
+      inFlight: this.inFlightCount,
+      queued: this.queue.length,
+      lastExportError: this.lastExportError,
+      lastExportErrorAt: this.lastExportErrorAt,
+      lastExportSuccessAt: this.lastExportSuccessAt,
+    };
+  }
+
   /** Enqueue an event. Non-blocking. Returns false if the queue is full. */
   track(event: TelemetryEvent): boolean {
     if (this.closed) {
       recordDrop(REASON_SHUTDOWN_DROP, "trace");
+      this.recordDeliveryDrop(1, "shutdown_drop");
       return false;
     }
     if (this.queue.length >= this.maxQueueSize) {
       // SDKDIAG-09: previously a bare `return false` — sustained telemetry loss
       // was invisible to both us and the customer. Now counted and logged.
       recordDrop(REASON_QUEUE_FULL, "trace");
+      this.recordDeliveryDrop(1, "queue_full");
       return false;
     }
     this.queue.push(event);
@@ -393,19 +440,35 @@ export class BatchTransport {
     return true;
   }
 
-  /** Block until all currently-queued events have been sent. */
-  async flush(): Promise<void> {
-    // Drain in one-batch chunks until empty, then await the in-flight send.
-    while (this.queue.length > 0) {
-      await this.tick();
-    }
-    if (this.inflight) {
-      try {
-        await this.inflight;
-      } catch {
-        // Swallow — caller observes nothing.
+  /**
+   * Block until all events queued before this call and any in-flight batches
+   * finish exporting. Returns `true` iff everything was delivered with no drops
+   * within `timeoutMs` (amund-agile#615).
+   */
+  async flush(timeoutMs?: number): Promise<boolean> {
+    const deadline = Date.now() + Math.max(0, timeoutMs ?? this.flushTimeoutMs);
+    const dropsBefore = this.spansDropped;
+    while ((this.queue.length > 0 || this.inflight !== null) && Date.now() < deadline) {
+      if (this.inflight !== null) {
+        try {
+          await withDeadline(this.inflight, deadline);
+        } catch {
+          return false;
+        }
+      } else if (this.queue.length > 0) {
+        try {
+          await withDeadline(this.tick(), deadline);
+        } catch {
+          return false;
+        }
       }
     }
+    return (
+      this.queue.length === 0 &&
+      this.inflight === null &&
+      this.inFlightCount === 0 &&
+      this.spansDropped === dropsBefore
+    );
   }
 
   /** Stop the background timer. After this call, `track()` is a no-op. */
@@ -423,12 +486,14 @@ export class BatchTransport {
     if (this.flushing) return;
     if (this.queue.length === 0) return;
     this.flushing = true;
+    const batch = this.queue.splice(0, this.maxBatchSize);
+    this.inFlightCount += batch.length;
     try {
-      const batch = this.queue.splice(0, this.maxBatchSize);
       this.inflight = this.sendBatch(batch);
       await this.inflight;
       this.inflight = null;
     } finally {
+      this.inFlightCount = Math.max(0, this.inFlightCount - batch.length);
       this.flushing = false;
     }
   }
@@ -480,7 +545,12 @@ export class BatchTransport {
     try {
       body = JSON.stringify(payload);
     } catch (err) {
-      recordDrop(REASON_ENCODE_FAILED, categoryOf(payload), countPayloadEntries(payload));
+      const count = countPayloadEntries(payload);
+      recordDrop(REASON_ENCODE_FAILED, categoryOf(payload), count);
+      this.recordDeliveryDrop(
+        count,
+        `encode_failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
       report(err, {
         fingerprint: "amund.transport.post.encode",
         extra: { endpoint_host: hostnameOf(url), sdk_version: SDK_VERSION },
@@ -505,6 +575,7 @@ export class BatchTransport {
           host: hostnameOf(url),
           unreachable: lastUnreachable,
         });
+        this.recordDeliveryDrop(droppedCount, "retry_exhausted");
         return;
       }
       const controller = new AbortController();
@@ -530,6 +601,7 @@ export class BatchTransport {
 
         if (resp.ok) {
           noteDelivered();
+          this.recordDeliverySent(droppedCount);
           return;
         }
 
@@ -556,6 +628,7 @@ export class BatchTransport {
         if (resp.status === 429) {
           if (lastAttempt) {
             recordDrop(REASON_QUOTA_REJECTED, droppedCategory, droppedCount);
+            this.recordDeliveryDrop(droppedCount, "HTTP 429");
             return;
           }
           const retryAfter = parseRetryAfter(resp.headers.get("Retry-After"));
@@ -587,12 +660,14 @@ export class BatchTransport {
             droppedCount,
             { status: resp.status, host: hostnameOf(url) },
           );
+          this.recordDeliveryDrop(droppedCount, `HTTP ${resp.status}`);
           return;
         }
 
         // 5xx — retryable.
         if (lastAttempt || this.closed || Date.now() >= deadline) {
           recordDrop(dropReasonFor(attempt, this.closed, deadline), droppedCategory, droppedCount);
+          this.recordDeliveryDrop(droppedCount, `HTTP ${resp.status}`);
           return;
         }
         await sleepUntil(backoffDelayMs(attempt), deadline);
@@ -612,6 +687,10 @@ export class BatchTransport {
             host: hostnameOf(url),
             unreachable,
           });
+          this.recordDeliveryDrop(
+            droppedCount,
+            err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+          );
           return;
         }
         if (unreachable) noteRetrying(hostnameOf(url));
