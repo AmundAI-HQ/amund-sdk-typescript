@@ -170,7 +170,10 @@ const PATTERNS: Record<string, RegExp> = {
     "\\b(?:" +
       "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)" +
       "(?:\\.(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}" +
-      "|(?:[A-F0-9]{1,4}:){2,7}[A-F0-9]{1,4}" +
+      // amund-agile#603: IPv6 is 8 full groups or "::"-compressed. The old "2-7 groups"
+      // form matched any HH:MM:SS time ("12:00:00") and redacted it.
+      "|(?:[A-F0-9]{1,4}:){7}[A-F0-9]{1,4}" +
+      "|(?:[A-F0-9]{1,4}:){1,7}(?::[A-F0-9]{1,4}){1,7}" +
       ")\\b",
     "gi",
   ),

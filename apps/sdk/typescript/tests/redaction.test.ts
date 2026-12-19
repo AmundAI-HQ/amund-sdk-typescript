@@ -218,6 +218,16 @@ describe("redactString — pattern hits", () => {
     const enabled = new Set([...PATTERN_ORDER]);
     expect(redactString("from 192.168.1.42", config, enabled)).toBe("from [REDACTED:ip]");
   });
+
+  it("ip_address redacts IPv6 but never clock times (amund-agile#603)", () => {
+    // @spec: PHASE-6F-G02
+    const enabled = new Set([...PATTERN_ORDER]);
+    expect(redactString("from 2001:db8::1 and fe80::1ff:fe23:4567:890a", config, enabled)).toBe(
+      "from [REDACTED:ip] and [REDACTED:ip]",
+    );
+    const times = '{"date": "2026-12-19 12:00:00"} at 23:59:59.123, 2026-12-07T15:00:00.000Z';
+    expect(redactString(times, config, enabled)).toBe(times);
+  });
 });
 
 /* ------------------------------------------------------------------------ */
