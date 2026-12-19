@@ -286,7 +286,7 @@ describe("wrapClaudeAgentSDK — identity v2 (MHQ-1416)", () => {
     expect(spans.some((s) => s.name === "anthropic-agent-sdk.agent")).toBe(false);
   });
 
-  it("under run('app') keeps one agent: the adapter's name, with the run name as the app label", async () => {
+  it("under run('app') keeps one agent, named by run()", async () => {
     // @spec: MHQ-1416
     const wrapped = wrapClaudeAgentSDK(happyPathClient(), {
       defaultAgentName: "research-agent",
@@ -302,7 +302,7 @@ describe("wrapClaudeAgentSDK — identity v2 (MHQ-1416)", () => {
     const agents = (last?.spans ?? []).filter((s) => s.type === "agent");
     // Before: the run's root agent plus an `anthropic-agent-sdk.agent` child.
     expect(agents).toHaveLength(1);
-    expect(last?.trace.agent).toBe("research-agent");
+    expect(last?.trace.agent).toBe("my-app");
     expect((last?.trace.metadata as Record<string, unknown> | undefined)?.amund_app).toBe("my-app");
   });
 

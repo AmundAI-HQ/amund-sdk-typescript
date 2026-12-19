@@ -12,7 +12,13 @@ import {
 } from "../src/_internal/agent-name";
 import { getEngine } from "../src/_internal/otel-provider";
 import { buildRedactionConfig } from "../src/_internal/redaction";
-import { _resetForTesting, getLastTrace, runAsync, runSync } from "../src/_internal/tracing";
+import {
+  _resetForTesting,
+  getLastTrace,
+  runAsync,
+  runSync,
+  startSpan,
+} from "../src/_internal/tracing";
 import { AmundCallbackHandler as LangGraphHandler } from "../src/langgraph";
 import { AmundCallbackHandler as LangChainHandler } from "../src/langchain/callback-handler";
 import { AmundTraceProcessor } from "../src/openai-agents/trace-processor";
@@ -120,7 +126,7 @@ describe("LangGraph handler", () => {
     expect(spans()[0]!.name).toBe("research-assistant");
   });
 
-  it("AID-04: run('airline-support') keeps the discovered root and records amund_app", async () => {
+  it("AID-04: run('airline-support') stays the agent over the graph name (#338)", async () => {
     // @spec: AID-04
     await runAsync({ agentName: "airline-support" }, async () => {
       const h = new LangGraphHandler();
@@ -136,11 +142,23 @@ describe("LangGraph handler", () => {
       );
       h.handleChainEnd({}, "r0");
     });
-    expect(traceDict().agent).toBe("Triage Agent");
-    expect(meta()).toEqual({ identity_source: "framework", amund_app: "airline-support" });
-    expect(spans().filter((s) => s.type === "agent" && s.name === "airline-support")).toHaveLength(
-      0,
-    );
+    expect(traceDict().agent).toBe("airline-support");
+    // The label stops the API from renaming the trace after a lone child agent.
+    expect(meta()).toEqual({ identity_source: "run", amund_app: "airline-support" });
+    const agents = spans().filter((s) => s.type === "agent");
+    expect(agents.map((s) => s.name)).toEqual(["airline-support"]);
+    expect(agents[0]!.metadata?.framework_root).toBe("Triage Agent");
+  });
+
+  it("AID-04: a plain run sends no app label; a run around an agent span does (#338)", () => {
+    // @spec: AID-04
+    runSync({ agentName: "plain" }, () => undefined);
+    expect(meta()).toEqual({ identity_source: "run" });
+    runSync({ agentName: "orchestrator" }, () => {
+      startSpan({ name: "researcher", type: "agent" })?.end();
+    });
+    expect(spans().filter((s) => s.type === "agent")).toHaveLength(2);
+    expect(meta()).toEqual({ identity_source: "run", amund_app: "orchestrator" });
   });
 
   it("AID-04: generic graph names (`LangGraph`) never replace the run name", async () => {
@@ -236,6 +254,25 @@ describe("LangGraph handler", () => {
 });
 
 describe("LangChain handler", () => {
+  it.each([
+    [["ConversationalRetrievalChain"]],
+    [["RunnableSequence", "ConversationalRetrievalChain"]],
+    [["ConversationalRetrievalChain", "RunnableSequence"]],
+    [["RunnableSequence"]],
+  ])("AID-04: one run name is one agent whichever chain starts first: %j (#338)", async (roots) => {
+    // @spec: AID-04
+    await runAsync({ agentName: "real-estate-cpso-mix" }, async () => {
+      const h = new LangChainHandler();
+      roots.forEach((name, i) => {
+        h.handleChainStart({ id: ["a", name] }, {}, `r${i}`);
+        h.handleChainEnd({}, `r${i}`);
+      });
+    });
+    expect(traceDict().agent).toBe("real-estate-cpso-mix");
+    expect(meta().identity_source).toBe("run");
+    expect(spans()[0]!.name).toBe("real-estate-cpso-mix");
+  });
+
   it("AID-02/AID-05: LCEL chain nests prompt > model under the chain span, none are agents", async () => {
     // @spec: AID-02, AID-05
     await runAsync({ agentName: "app" }, async () => {
@@ -279,8 +316,8 @@ describe("openai-agents processor", () => {
     });
     const all = spans();
     expect(all.filter((s) => s.type === "tool" && /^(task|turn)\./.test(s.name))).toHaveLength(0);
-    expect(all.filter((s) => s.type === "agent").map((s) => s.name)).toEqual(["Triage Agent"]);
-    expect(traceDict().agent).toBe("Triage Agent");
+    expect(all.filter((s) => s.type === "agent").map((s) => s.name)).toEqual(["airline-support"]);
+    expect(traceDict().agent).toBe("airline-support");
     expect(meta().amund_app).toBe("airline-support");
     const turn = all.find((s) => s.name === "turn")!;
     const tool = all.find((s) => s.type === "tool")!;
@@ -303,10 +340,7 @@ describe("openai-agents processor", () => {
       p.onSpanEnd(a);
     });
     const agentTyped = spans().filter((s) => s.type === "agent");
-    expect(agentTyped.map((s) => s.name).sort()).toEqual([
-      "Triage",
-      "openai-agents.subagent.Billing",
-    ]);
+    expect(agentTyped.map((s) => s.name).sort()).toEqual(["app", "openai-agents.subagent.Billing"]);
   });
 });
 
@@ -346,8 +380,8 @@ describe("OTLP wire", () => {
     await getEngine().flush();
     const recorded = getEngine().recorder!.spans;
     const root = recorded.find((s) => s.attributes["amund.agent"] !== undefined)!;
-    expect(root.attributes["amund.agent"]).toBe("Triage Agent");
+    expect(root.attributes["amund.agent"]).toBe("airline-support");
     expect(root.attributes["amund.app"]).toBe("airline-support");
-    expect(root.attributes["amund.identity_source"]).toBe("framework");
+    expect(root.attributes["amund.identity_source"]).toBe("run");
   });
 });

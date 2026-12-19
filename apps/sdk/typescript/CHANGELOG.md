@@ -21,6 +21,11 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ### Changed
 
+- **The name you give `run()` is always the agent.** A LangChain, LangGraph, OpenAI Agents or Claude Agent SDK root
+  used to take over, and only when it had a usable name, so one workflow could be listed as two
+  agents. The framework's own name is now `framework_root` metadata on the root span. If you wrap a
+  framework app in `run()`, new runs may appear under your `run()` name instead of the framework's.
+  Runs without `run()` are named as before.
 - **A run that only finishes no longer reports success.** The Anthropic, OpenAI, OpenAI Agents,
   Claude Agent SDK and Vercel AI integrations set `success: true` when the call returned. They now
   leave it unset, as the Python SDK does; call `setOutcome()` to declare one. A run that throws is
