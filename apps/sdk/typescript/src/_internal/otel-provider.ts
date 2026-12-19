@@ -435,7 +435,8 @@ function dropReasonForExportError(error: unknown): string {
  * `BatchSpanProcessor` drops without a word, so a rate-limited window and a
  * healthy one look identical to the app AND to us. That is the failure mode
  * Amund exists to prevent; it does not get to live in Amund's own SDK.
- * Delivery is untouched — this only counts.
+ * A batch refused as too large (413) is split and resent; otherwise delivery is
+ * untouched and this only counts.
  */
 export class DropReportingExporter implements SpanExporter {
   /**
@@ -464,6 +465,19 @@ export class DropReportingExporter implements SpanExporter {
       // own path — a fault here must not cost the caller its callback.
       try {
         if (result.code === ExportResultCode.FAILED) {
+          // amund-agile#315: the batch is over the server's request-size limit,
+          // not bad. Send each half on its own (halving again if needed) so one
+          // large batch does not cost every span in it. The halves count their
+          // own drops.
+          if ((result.error as { code?: unknown } | undefined)?.code === 413 && spans.length > 1) {
+            const middle = Math.ceil(spans.length / 2);
+            this.export(spans.slice(0, middle), (first) => {
+              this.export(spans.slice(middle), (second) => {
+                resultCallback(first.code === ExportResultCode.FAILED ? first : second);
+              });
+            });
+            return;
+          }
           recordDrop(dropReasonForExportError(result.error), "span", spans.length, {
             status: (result.error as { code?: unknown } | undefined)?.code as number | undefined,
             host: this.host,

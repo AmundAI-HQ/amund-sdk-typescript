@@ -571,7 +571,7 @@ function recordInOwnTrace(
   after?: (span: SpanData) => void,
 ): Promise<void> {
   let failure: unknown;
-  return _runAsync({ agentName }, async (runHandle) => {
+  return _runAsync({ agentName }, async () => {
     setActiveFramework("anthropic");
     const late = startDetachedSpan(spanOptions(params));
     if (late) {
@@ -585,7 +585,6 @@ function recordInOwnTrace(
       failure = error;
       throw error;
     }
-    runHandle.setOutcome(true);
     return null;
   }).then(
     () => undefined,

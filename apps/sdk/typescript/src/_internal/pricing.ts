@@ -95,19 +95,44 @@ const TIER_WORDS = new Set([
   "ultra",
   "large",
   "small",
+  // Modality variants share a family prefix but bill differently.
+  "image",
+  "tts",
+  "audio",
+  "live",
+  "realtime",
+  "embedding",
+  "transcribe",
+  "omni",
+  "robotics",
 ]);
+
+// Words that may follow a priced key without changing the price. Any other word
+// must carry a digit (a date, "v1", "001") to count as a version suffix.
+const ALIAS_WORDS = new Set(["latest", "preview", "exp", "experimental", "stable"]);
+
+function suffixWords(rest: string): string[] {
+  return rest
+    .toLowerCase()
+    .split(/[-@:._/]+/)
+    .filter((w) => w.length > 0);
+}
 
 // A prefix stands in for a dated/versioned/aliased ID ("-20260205", "-latest",
 // "-v1:0"), never for a different size tier: "gpt-5-nano" must not be billed
 // as "gpt-5" (25x over, MHQ-1264). Unpriced beats wrongly priced.
 function isVersionSuffix(rest: string): boolean {
-  if (rest === "") return true;
-  const word =
-    rest
-      .replace(/^[-@:._/]+/, "")
-      .split("-", 1)[0]
-      ?.toLowerCase() ?? "";
-  return !TIER_WORDS.has(word);
+  // ".6" after "gpt-5" is a different minor version, not a date.
+  if (/^\.\d/.test(rest)) return false;
+  // Every word counts: "gemini-2.5-flash-preview-tts" is not "gemini-2.5-flash".
+  return !suffixWords(rest).some((w) => TIER_WORDS.has(w));
+}
+
+// Resolving a short alias to a longer catalog key is only safe across a date,
+// version or alias tag: "gemini-3.5-flash" is not "gemini-3.5-flash-lite".
+function isPureVersionSuffix(rest: string): boolean {
+  const words = suffixWords(rest);
+  return words.length > 0 && words.every((w) => ALIAS_WORDS.has(w) || /\d/.test(w));
 }
 
 function matchOne(table: PricingTable, model: string): ModelPricing | undefined {
@@ -129,13 +154,18 @@ function matchOne(table: PricingTable, model: string): ModelPricing | undefined 
   if (bestKey !== undefined) {
     return table[bestKey];
   }
-  // Reverse: alias "claude-opus-4-6" matches "claude-opus-4-6-20260205"
+  // Reverse: alias "claude-opus-4-6" matches "claude-opus-4-6-20260205". The
+  // closest (shortest) key wins.
   for (const key of Object.keys(table)) {
-    if (key.startsWith(model)) {
-      return table[key];
+    if (
+      key.startsWith(model) &&
+      isPureVersionSuffix(key.slice(model.length)) &&
+      (bestKey === undefined || key.length < bestKey.length)
+    ) {
+      bestKey = key;
     }
   }
-  return undefined;
+  return bestKey === undefined ? undefined : table[bestKey];
 }
 
 /**

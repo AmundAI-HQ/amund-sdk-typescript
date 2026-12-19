@@ -563,6 +563,19 @@ export class BatchTransport {
           continue;
         }
 
+        if (resp.status === 413) {
+          // amund-agile#315: over the server's request-size limit. Send each
+          // half on its own instead of dropping the whole batch.
+          const entry = Object.entries(payload).find(([, v]) => Array.isArray(v));
+          const items = entry?.[1] as unknown[] | undefined;
+          if (entry && items && items.length > 1) {
+            const middle = Math.ceil(items.length / 2);
+            await this.post(url, { ...payload, [entry[0]]: items.slice(0, middle) }, deadline);
+            await this.post(url, { ...payload, [entry[0]]: items.slice(middle) }, deadline);
+            return;
+          }
+        }
+
         if (resp.status < 500) {
           // Non-429 4xx: retrying cannot help. WHY it cannot differs, and the
           // remedies are unrelated (MHQ-971).

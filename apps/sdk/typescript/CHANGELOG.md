@@ -12,6 +12,38 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+## [0.12.0-rc.1]
+
+### Added
+
+- **Direct calls to vector stores over HTTP are captured** as retriever spans.
+- **Opt-in India PII patterns** (Aadhaar, PAN, UPI) for redaction.
+
+### Changed
+
+- **The name you give `run()` is always the agent.** A LangChain, LangGraph, OpenAI Agents or Claude Agent SDK root
+  used to take over, and only when it had a usable name, so one workflow could be listed as two
+  agents. The framework's own name is now `framework_root` metadata on the root span. If you wrap a
+  framework app in `run()`, new runs may appear under your `run()` name instead of the framework's.
+  Runs without `run()` are named as before.
+- **A run that only finishes no longer reports success.** The Anthropic, OpenAI, OpenAI Agents,
+  Claude Agent SDK and Vercel AI integrations set `success: true` when the call returned. They now
+  leave it unset, as the Python SDK does; call `setOutcome()` to declare one. A run that throws is
+  still recorded as failed.
+
+### Fixed
+
+- **A batch over the server's size limit is split and resent.** On HTTP 413 the SDK used to drop
+  every span in the batch. It now sends each half on its own, halving again if needed, and drops
+  only a single span that is too large by itself.
+- **Gemini cost accuracy.** A short model id no longer borrows a longer key's price across a tier
+  word (`gemini-3.5-flash` was billed as `gemini-3.5-flash-lite`). Image, speech and live variants
+  and minor versions (`gpt-5.6` is not `gpt-5`) stay unpriced. Added cached-input rates for Gemini
+  2.5 and prices for `gemini-4-carbon`, `gemini-4-neon` and `gemini-4-hydrogen`.
+- **A rejected API key is logged once per process**, not on every batch. A malformed key is
+  rejected at start-up.
+- **Redacting a secret inside JSON keeps the JSON valid.**
+
 ## [0.11.0] — 2026-12-08
 
 Stable release of the release candidate below, with no code changes. Accepted on dev on

@@ -225,13 +225,12 @@ function buildPatchedQuery(
 
       // Drive the inner generator inside _runAsync so the trace lifecycle
       // is bound to the iteration's completion.
-      const runPromise = _runAsync({ agentName: explicitAgentName }, async (runHandle) => {
+      const runPromise = _runAsync({ agentName: explicitAgentName }, async () => {
         try {
           for await (const event of iterateInTrace()) {
             queue.push({ kind: "value", value: event });
             notify?.();
           }
-          runHandle.setOutcome(true);
         } catch (err) {
           queue.push({ kind: "error", error: err });
           notify?.();

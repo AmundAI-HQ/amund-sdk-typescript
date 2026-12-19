@@ -53,6 +53,31 @@ describe("failed OTLP exports are counted (MHQ-1030)", () => {
     expect(diagnostics.drainCounters()).toEqual([{ reason, category: "span", quantity: 2 }]);
   });
 
+  it("splits a batch refused with 413 and drops only the span that cannot fit", () => {
+    const spans = ["a", "b", "big", "c", "d"].map((name) => ({ name }) as ReadableSpan);
+    const delivered: string[] = [];
+    const exporter = new DropReportingExporter({
+      export: (batch, cb) => {
+        if (batch.some((s) => s.name === "big") || batch.length > 2) {
+          cb({ code: ExportResultCode.FAILED, error: otlpError(413) });
+          return;
+        }
+        delivered.push(...batch.map((s) => s.name));
+        cb({ code: ExportResultCode.SUCCESS });
+      },
+      shutdown: () => Promise.resolve(),
+    });
+    const results: ExportResult[] = [];
+
+    exporter.export(spans, (r) => results.push(r));
+
+    expect(delivered).toEqual(["a", "b", "c", "d"]);
+    expect(results.map((r) => r.code)).toEqual([ExportResultCode.FAILED]);
+    expect(diagnostics.drainCounters()).toEqual([
+      { reason: "endpoint_rejected", category: "span", quantity: 1 },
+    ]);
+  });
+
   it("a retryable give-up carries no status and is reported as retry_exhausted", () => {
     // The exporter discards the status for retryable failures (429/5xx and
     // network faults) — by the time the callback fires it has already retried,

@@ -130,8 +130,6 @@ export interface TraceState {
   // options) wire fields. Undefined when nothing was declared (zero overhead).
   harness?: HarnessWireFields;
   prompts?: PromptRef[];
-  // AID-04: the name passed to `run()` when it differs from the discovered root.
-  appName?: string;
   // MHQ-1407: open holds on this trace (a streamed LLM response handed back to
   // the framework before it is read). The trace is finalised when the last
   // hold is released, not when the `run()` callback returns. See `holdTraceOpen`.
@@ -417,6 +415,9 @@ function redactTraceDict(
   return out;
 }
 
+/** Root-span metadata key holding the framework's own root name under `run()`. */
+const FRAMEWORK_ROOT_KEY = "framework_root";
+
 function buildTraceDict(
   state: TraceState,
   rootSpan: SpanData,
@@ -461,10 +462,11 @@ function buildTraceDict(
     trace.prompts = state.prompts.map((p) => ({ ...p }));
   }
   // AID-01/AID-04: trace metadata keys `identity_source` and `amund_app` (Wave 1 contract).
-  if (state.identitySource !== undefined || state.appName !== undefined) {
+  if (state.identitySource !== undefined) {
+    const app = appLabel(state, rootSpan);
     trace.metadata = {
-      ...(state.identitySource !== undefined ? { identity_source: state.identitySource } : {}),
-      ...(state.appName !== undefined ? { amund_app: state.appName } : {}),
+      identity_source: state.identitySource,
+      ...(app !== undefined ? { amund_app: app } : {}),
     };
   }
 
@@ -844,17 +846,36 @@ function endTraceNow(
  * AID-01/AID-04: fold the root an adapter discovered into the trace identity.
  *
  * A framework-native root outranks the service name and the entry script, so it
- * replaces them. `run("name")` outranks it as a label only: the name moves to
- * `appName` (`amund.app`) and the discovered root stays the agent, so the topology
- * keeps one root instead of forking a second agent above it. No-op in legacy mode.
+ * replaces them. An explicit `run("name")` always stays the agent: which chain starts
+ * first varies between runs, so letting it rename the trace split one workflow over
+ * several agents (amund-agile#338). The framework's name is kept as `framework_root`
+ * metadata on the root span. No-op in legacy mode.
  */
 function applyFrameworkRoot(state: TraceState, rootSpan: SpanData): void {
   const root = state.frameworkRoot;
   if (!root || state.identitySource === undefined || root === state.agentName) return;
-  if (state.identitySource === "run") state.appName = state.agentName;
+  if (state.identitySource === "run") {
+    rootSpan.metadata = { ...rootSpan.metadata, [FRAMEWORK_ROOT_KEY]: root };
+    return;
+  }
   state.agentName = root;
   state.identitySource = "framework";
   rootSpan.name = root;
+}
+
+/**
+ * The `amund.app` label: the explicit `run()` name of a wrapped agent app.
+ *
+ * The API renames an unlabelled trace after its root's only child agent (a merge meant
+ * for SDKs that forked `run()`). The label tells it the name is final, so it is sent
+ * whenever the run wraps a framework root or an agent.
+ */
+function appLabel(state: TraceState, rootSpan: SpanData): string | undefined {
+  if (state.identitySource !== "run") return undefined;
+  const wrapsAgent =
+    rootSpan.metadata?.[FRAMEWORK_ROOT_KEY] !== undefined ||
+    state.completedSpans.some((s) => s.type === "agent");
+  return wrapsAgent ? state.agentName : undefined;
 }
 
 /**

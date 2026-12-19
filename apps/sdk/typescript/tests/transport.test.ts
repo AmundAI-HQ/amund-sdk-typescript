@@ -56,6 +56,27 @@ describe("BatchTransport", () => {
     expect(body.traces).toHaveLength(3);
   });
 
+  it("splits a batch refused with 413 instead of dropping it (amund-agile#315)", async () => {
+    const delivered: number[] = [];
+    const transport = new BatchTransport({
+      endpoint: "https://example.test/api",
+      apiKey: "av_x",
+      flushIntervalSeconds: 100,
+      fetchImpl: (async (_url: unknown, init?: RequestInit) => {
+        const { runs } = JSON.parse(init?.body as string) as { runs: { n: number }[] };
+        if (runs.length > 2) return new Response("", { status: 413 });
+        delivered.push(...runs.map((r) => r.n));
+        return new Response("{}", { status: 200 });
+      }) as unknown as typeof fetch,
+    });
+
+    for (let n = 0; n < 7; n++) transport.track({ n } as Record<string, unknown>);
+    await transport.flush();
+    await transport.shutdown();
+
+    expect(delivered).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+
   it("partitions traces vs runs into separate POSTs", async () => {
     const { fetch: fetchSpy, calls } = makeFetchSpy();
     const transport = new BatchTransport({

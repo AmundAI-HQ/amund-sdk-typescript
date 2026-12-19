@@ -367,7 +367,6 @@ function wrapStreamText(
         runHandle.setOutcome(false);
         throw streamError;
       }
-      runHandle.setOutcome(true);
       return null;
     }).catch(() => undefined);
     if (threw) throw syncError;
@@ -579,8 +578,7 @@ function wrapGenerate(
     if (inTrace) {
       return work();
     }
-    return _runAsync({ agentName }, async (runHandle) => {
-      runHandle.setOutcome(true);
+    return _runAsync({ agentName }, async () => {
       return work();
     });
   };

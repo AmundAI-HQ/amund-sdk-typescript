@@ -370,10 +370,9 @@ function buildPatchedRun(
       let caughtErr: unknown;
       const runResult = await _runAsync(
         { agentName: options.defaultAgentName, frameworkAgentName },
-        async (runHandle) => {
+        async () => {
           try {
             captured = await runWithSpan();
-            runHandle.setOutcome(true);
             return captured;
           } catch (err) {
             caughtErr = err;
