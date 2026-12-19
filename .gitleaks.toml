@@ -226,3 +226,11 @@ condition = "AND"
 regexTarget = "secret"
 paths = ["^apps/sdk/typescript/tests/plain-delivery-messages\\.test\\.ts$"]
 regexes = ["^mhq_prod_abc123$"] # pragma: allowlist secret (reviewed synthetic fixture values only)
+
+[[allowlists]]
+description = "detect-secrets baseline contains only SHA1 hashed_secret digests, never raw secrets"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ["^\\.secrets\\.baseline$"]
+regexTarget = "line"
+regexes = ["\"hashed_secret\": \"[0-9a-f]{40}\""]

@@ -564,6 +564,103 @@ describe("amund-agile#446 & #451 — JSON secret_assignment & India PII pack", (
     expect(JSON.parse(redacted)).toEqual({ sample: { k: "[REDACTED:secret]" }, ok: true });
   });
 
+  // Shared fixture table for amund-agile#610 (kept in lockstep with API + Python SDK).
+  const jsonSecretFixtures: Array<{
+    name: string;
+    raw: string;
+    forbidden: string[];
+    expected: Record<string, unknown>;
+  }> = [
+    {
+      name: "plain_json_quoted_keys",
+      raw: '{"user": "a@b.com", "password": "hunter2", "api_key": "sk-test-123", "n": 1}', // pragma: allowlist secret
+      forbidden: ["hunter2", "sk-test-123", "a@b.com"],
+      expected: {
+        user: "[REDACTED:email]",
+        password: "[REDACTED:secret]",
+        api_key: "[REDACTED:secret]",
+        n: 1,
+      },
+    },
+    {
+      name: "compact_json_quoted_keys",
+      raw: '{"password":"hunter2","api_key":"sk-test-123","n":1}',
+      forbidden: ["hunter2", "sk-test-123"],
+      expected: { password: "[REDACTED:secret]", api_key: "[REDACTED:secret]", n: 1 },
+    },
+    {
+      name: "quoted_key_numeric_value",
+      raw: '{"password": 12345, "ok": true}',
+      forbidden: ["12345"],
+      expected: { password: "[REDACTED:secret]", ok: true },
+    },
+    {
+      name: "unquoted_value_regression_446",
+      raw: '{"sample": {"k": "password=hunter2"}, "ok": true}',
+      forbidden: ["hunter2"],
+      expected: { sample: { k: "[REDACTED:secret]" }, ok: true },
+    },
+    {
+      name: "hhmmss_not_ipv6_regression_603",
+      raw: '{"time": "12:00:00", "password": "hunter2"}',
+      forbidden: ["hunter2"],
+      expected: { time: "12:00:00", password: "[REDACTED:secret]" },
+    },
+  ];
+
+  it.each(jsonSecretFixtures)(
+    "amund-agile#610: preserves valid JSON for $name",
+    ({ raw, forbidden, expected }) => {
+      const cfg = buildRedactionConfig();
+      const withIp = new Set([...cfg.enabledPatterns, "ip_address"]);
+      const redacted = redactString(raw, cfg, withIp);
+      for (const secret of forbidden) {
+        expect(redacted).not.toContain(secret);
+      }
+      expect(JSON.parse(redacted)).toEqual(expected);
+    },
+  );
+
+  it("amund-agile#610: redacts escaped and double-encoded JSON while keeping valid JSON", () => {
+    const cfg = buildRedactionConfig();
+
+    const prompt = 'Context: {\\"password\\": \\"hunter2\\", \\"api_key\\": \\"sk-test-123\\"}';
+    const out = redactString(prompt, cfg);
+    expect(out).not.toContain("hunter2");
+    expect(out).not.toContain("sk-test-123");
+    expect(out).toBe(
+      'Context: {\\"password\\": \\"[REDACTED:secret]\\", \\"api_key\\": \\"[REDACTED:secret]\\"}',
+    );
+
+    const once = JSON.stringify({
+      prompt: JSON.stringify({ password: "hunter2", api_key: "sk-test-123", n: 1 }),
+    });
+    const outOnce = redactString(once, cfg);
+    expect(outOnce).not.toContain("hunter2");
+    expect(outOnce).not.toContain("sk-test-123");
+    const parsedOnce = JSON.parse(outOnce) as { prompt: string };
+    expect(JSON.parse(parsedOnce.prompt)).toEqual({
+      password: "[REDACTED:secret]",
+      api_key: "[REDACTED:secret]",
+      n: 1,
+    });
+
+    const twice = JSON.stringify({
+      outer: JSON.stringify({
+        inner: JSON.stringify({ password: "hunter2", api_key: "sk-test-123" }),
+      }),
+    });
+    const outTwice = redactString(twice, cfg);
+    expect(outTwice).not.toContain("hunter2");
+    expect(outTwice).not.toContain("sk-test-123");
+    const outer = JSON.parse(outTwice) as { outer: string };
+    const inner = JSON.parse(outer.outer) as { inner: string };
+    expect(JSON.parse(inner.inner)).toEqual({
+      password: "[REDACTED:secret]",
+      api_key: "[REDACTED:secret]",
+    });
+  });
+
   it("keeps India PII patterns off by default and redacts when opted in", () => {
     const cfg = buildRedactionConfig();
     const text = "aadhaar 2341 2345 1235 pan ABCDE1234F upi user.name@okaxis";

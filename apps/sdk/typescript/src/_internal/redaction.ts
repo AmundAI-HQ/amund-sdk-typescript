@@ -107,15 +107,48 @@ const SHORT_KEYS: Record<string, string> = {
  * state, and sharing one instance across call sites is a well-known way to get
  * intermittently-skipped matches.
  */
-export const SECRET_ASSIGNMENT_SOURCE =
-  // Compound keys accept `=` or `:`; bare `secret` requires `=`, because with
-  // `:` it is more often a marker (`k8s-secret: mounted`) than an assignment.
-  "(?:(?:password|passwd|pwd|client[-_]?secret|secret[-_]?key|" +
+const SECRET_ASSIGNMENT_KEYS =
+  "password|passwd|pwd|client[-_]?secret|secret[-_]?key|" +
   "private[-_]?key|access[-_]?key|api[-_]?key|auth[-_]?token|" +
   "access[-_]?token|refresh[-_]?token|id[-_]?token|session[-_]?token|" +
-  "authorization|credentials?)[\"']?\\s*[=:]" +
-  "|\\bsecret[\"']?\\s*=)" +
-  "\\s*(?:bearer\\s+)?(?:\"[^\"]*\"|'[^']*'|\\[REDACTED:[a-z_]+\\]|[^\\s\"',}\\]]+)";
+  "authorization|credentials?";
+
+export const SECRET_ASSIGNMENT_SOURCE =
+  // Branch 1 (amund-agile#610): quoted key (plain, escaped or double-encoded
+  // JSON / dict). Group 1 captures `<key><quote><sep><ws>` and group 2
+  // captures the quote delimiter (`"`, `\"`, `\\\"`, `'`). The replacer keeps
+  // group 1 and wraps `[REDACTED:secret]` in group 2 so JSON stays valid.
+  "((?:(?:" +
+  SECRET_ASSIGNMENT_KEYS +
+  ")|\\bsecret(?=(?:\\\\*\"|')\\s*=))" +
+  "(\\\\*\"|')\\s*[=:]\\s*)" +
+  "(?:bearer\\s+)?" +
+  '(?:"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|\\2[^"]*?(?<!\\\\)\\2|\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]]+)' +
+  "|" +
+  // Branch 2: unquoted key (`password=hunter2`, `client_secret: abcd1234`,
+  // `authorization: Bearer ...`). Bare `secret` requires `=`, because with
+  // `:` it is more often a marker (`k8s-secret: mounted`) than an assignment.
+  "(?:(?:" +
+  SECRET_ASSIGNMENT_KEYS +
+  ")\\s*[=:]|\\bsecret\\s*=)" +
+  "\\s*(?:bearer\\s+)?" +
+  '(?:"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|(\\\\+")[^"]*?(?<!\\\\)\\3|\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]]+)';
+
+/**
+ * Replace secret assignments while preserving quoted keys and quote delimiters
+ * in plain, escaped and double-encoded JSON (amund-agile#610).
+ */
+export function redactSecretAssignments(text: string): string {
+  return text.replace(
+    new RegExp(SECRET_ASSIGNMENT_SOURCE, "gi"),
+    (_m, prefix: string | undefined, quote: string | undefined) => {
+      if (prefix !== undefined && quote !== undefined) {
+        return `${prefix}${quote}[REDACTED:secret]${quote}`;
+      }
+      return "[REDACTED:secret]";
+    },
+  );
+}
 
 const PATTERNS: Record<string, RegExp> = {
   api_key_prefixed: new RegExp(
@@ -462,6 +495,13 @@ export function redactString(
       text = text.replace(re, (m) => (luhnValid(m) ? replacement : m));
     } else if (key === "aadhaar_in") {
       text = text.replace(re, (m) => (verhoeffValid(m) ? replacement : m));
+    } else if (key === "secret_assignment") {
+      text = text.replace(re, (_m, prefix: string | undefined, quote: string | undefined) => {
+        if (prefix !== undefined && quote !== undefined) {
+          return `${prefix}${quote}${replacement}${quote}`;
+        }
+        return replacement;
+      });
     } else {
       text = text.replace(re, replacement);
     }
