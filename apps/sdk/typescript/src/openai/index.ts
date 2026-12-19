@@ -434,7 +434,7 @@ function recordInOwnTrace(
   error: unknown,
 ): Promise<void> {
   let failure: unknown;
-  return _runAsync({ agentName: agentName ?? spanName }, async (runHandle) => {
+  return _runAsync({ agentName: agentName ?? spanName }, async () => {
     setActiveFramework("openai");
     const late = startDetachedSpan({
       name: spanName,
@@ -451,7 +451,6 @@ function recordInOwnTrace(
       failure = error;
       throw error;
     }
-    runHandle.setOutcome(true);
     return null;
   }).then(
     () => undefined,

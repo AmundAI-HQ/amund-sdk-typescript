@@ -104,7 +104,8 @@ it("MHQ-1407: bare traced streamText records the llm span with tokens and cost",
   expect(llm[0]!.output_tokens).toBe(8);
   expect(llm[0]!.cost_usd as number).toBeGreaterThan(0);
   expect(llm[0]!.output_data).toEqual({ content: "Hello" });
-  expect(t.trace.success).toBe(true);
+  // A finished call is not a declared outcome (amund-agile#314).
+  expect(t.trace.success).toBeUndefined();
 });
 
 it("MHQ-1407: run() around a streamed route keeps the trace open until the stream ends", async () => {

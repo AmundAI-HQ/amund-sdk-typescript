@@ -53,13 +53,12 @@ export function iterateInTrace(
         }
       });
 
-    const runPromise = _runAsync({ agentName }, async (runHandle) => {
+    const runPromise = _runAsync({ agentName }, async () => {
       try {
         for await (const event of makeGenerator()) {
           queue.push({ kind: "value", value: event });
           notify?.();
         }
-        runHandle.setOutcome(true);
       } catch (err) {
         queue.push({ kind: "error", error: err });
         notify?.();

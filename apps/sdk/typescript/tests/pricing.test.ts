@@ -122,6 +122,34 @@ describe("calculateCost", () => {
   });
 });
 
+describe("a model is never priced as a different one", () => {
+  it.each([
+    "gemini-3.5-flash",
+    "gemini-3",
+    "gemini-4",
+    "gpt-5.6",
+    "gemini-2.5-flash-image",
+    "gemini-2.5-flash-preview-tts",
+    "gemini-3.8-live",
+    "gemini-2.0-flash-lite",
+  ])("%s is unpriced", (model) => {
+    expect(getModelPricing(model)).toBeUndefined();
+  });
+
+  it.each([
+    ["gemini-3.5-flash-lite", 0.3],
+    ["gemini-3-flash-preview", 0.5],
+    ["gemini-2.5-flash-preview-09-2025", 0.3],
+    ["gemini-4-carbon", 4.0],
+  ])("%s resolves", (model, input) => {
+    expect(getModelPricing(model)?.input_per_mtok).toBe(input);
+  });
+
+  it("uses the cached rate for Gemini 2.5", () => {
+    expect(getModelPricing("gemini-2.5-flash")?.cached_per_mtok).toBe(0.03);
+  });
+});
+
 describe("provider normalization", () => {
   it("strips a LiteLLM openai/ prefix", () => {
     const p = getModelPricing("openai/gpt-4o");
