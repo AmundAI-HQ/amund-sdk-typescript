@@ -33,7 +33,7 @@
  */
 
 import { getApiKey, getEndpoint, isDebug, isDisabled, isTelemetryDisabled } from "./env";
-import { type RedactionConfig, SECRET_ASSIGNMENT_SOURCE, redactValue } from "./redaction";
+import { type RedactionConfig, redactSecretAssignments, redactValue } from "./redaction";
 
 // Build-time define, same as transport.ts. Declared rather than imported so
 // this module stays a leaf — transport imports us for the drop counters, and a
@@ -418,8 +418,7 @@ function redactedMessage(error: unknown): string {
       const out = redactValue(raw, activeRedactionConfig);
       raw = typeof out === "string" ? out : String(out);
     }
-    // Fresh RegExp per call: a `g`-flagged instance carries `lastIndex`.
-    raw = raw.replace(new RegExp(SECRET_ASSIGNMENT_SOURCE, "gi"), "[REDACTED:secret]");
+    raw = redactSecretAssignments(raw);
     // Scrub Authorization / Bearer header values even when no `authorization:`
     // prefix is present (e.g. fetch/Headers invalid header value errors).
     raw = raw.replace(/(b?['"]bearer\s+)[^'"]+(['"])/gi, "$1[REDACTED:secret]$2");
