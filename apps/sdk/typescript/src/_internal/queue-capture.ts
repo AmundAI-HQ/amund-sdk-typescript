@@ -12,10 +12,11 @@
  *
  * Consumer side (opt-in, `AMUND_CAPTURE_QUEUE_CONSUMER=1`)
  *   Neither BullMQ nor aws-sdk exposes a stable worker hook to patch, so the
- *   consumer side is a pair of helpers, `continueFromBullMqJob` and
- *   `continueFromSqsMessage`. Without the flag they just call `fn`. With it they
- *   continue the producer's trace and record a `process <destination>` span. A
- *   missing or malformed `traceparent` starts a fresh trace and never throws.
+ *   consumer side is a pair of helpers in `queue-consumer.ts`,
+ *   `continueFromBullMqJob` and `continueFromSqsMessage`, exported from the
+ *   package root. Without the flag they just call `fn`. With it they continue the
+ *   producer's trace and record a `process <destination>` span. A missing or
+ *   malformed `traceparent` starts a fresh trace and never throws.
  *
  * Wiring: the two `Instrumentation`s below hook `require("bullmq")` /
  * `require("@aws-sdk/client-sqs")` like the DB instrumentations, so they share
@@ -31,21 +32,11 @@ import {
 
 import { isCaptureEnabled, isQueueConsumerEnabled } from "./env";
 import { admitInfraCall, errorLabel } from "./infra-shared";
-import { extractTraceparent, formatTraceparent } from "../propagation";
-import {
-  getActiveTraceState,
-  runAsync,
-  spanAsync,
-  startDetachedSpan,
-  type DetachedSpan,
-  type RunHandle,
-} from "./tracing";
+import { formatTraceparent } from "../propagation";
+import { TRACEPARENT, queueNameFromUrl, safe, type AnyRecord } from "./queue-consumer";
+import { getActiveTraceState, startDetachedSpan, type DetachedSpan } from "./tracing";
 
-const TRACEPARENT = "traceparent";
 const MAX_SQS_ATTRIBUTES = 10; // AWS limit per message
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnyRecord = Record<string, any>;
 
 function publishSpan(system: string, destination: string | undefined): DetachedSpan | null {
   // Untraced publishes stop before reading any env var (process.env is slow).
@@ -143,47 +134,9 @@ export function patchBullMqQueue(QueueCtor: AnyRecord): () => void {
   };
 }
 
-/** Never let capture throw into the caller. */
-function safe<T>(fn: () => T): T | null {
-  try {
-    return fn();
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Process one BullMQ job inside the producer's trace. Pass-through unless
- * `AMUND_CAPTURE_QUEUE_CONSUMER=1`.
- *
- *     new Worker("jobs", (job) => continueFromBullMqJob(job, "jobs-worker", () => handle(job)))
- */
-export async function continueFromBullMqJob<T>(
-  job: AnyRecord,
-  agentName: string,
-  fn: (handle: RunHandle) => Promise<T> | T,
-): Promise<T> {
-  if (!isQueueConsumerEnabled()) return fn(undefined as unknown as RunHandle);
-  const tp = safe(() => job?.opts?.telemetry?.metadata);
-  const dest = safe(() => (typeof job?.queueName === "string" ? job.queueName : undefined));
-  return processInTrace(
-    "bullmq",
-    dest ?? undefined,
-    typeof tp === "string" ? tp : undefined,
-    agentName,
-    fn,
-  );
-}
-
 /* ------------------------------------------------------------------------ */
 /*  SQS (aws-sdk v3)                                                         */
 /* ------------------------------------------------------------------------ */
-
-function queueNameFromUrl(url: unknown): string | undefined {
-  if (typeof url !== "string") return undefined;
-  const name = url.replace(/\/+$/, "").split("/").pop();
-  return name || undefined;
-}
 
 function withSqsAttribute<T extends AnyRecord>(item: T, tp: string): T {
   const existing = { ...(item.MessageAttributes ?? {}) };
@@ -233,54 +186,6 @@ export function patchSqsClient(ClientCtor: AnyRecord): () => void {
   return () => {
     proto.send = originalSend;
   };
-}
-
-/**
- * Process one received SQS message inside the producer's trace. Pass-through
- * unless `AMUND_CAPTURE_QUEUE_CONSUMER=1`.
- */
-export async function continueFromSqsMessage<T>(
-  message: AnyRecord,
-  agentName: string,
-  fn: (handle: RunHandle) => Promise<T> | T,
-  opts: { queueUrl?: string } = {},
-): Promise<T> {
-  if (!isQueueConsumerEnabled()) return fn(undefined as unknown as RunHandle);
-  const tp = safe(() => message?.MessageAttributes?.[TRACEPARENT]?.StringValue);
-  return processInTrace(
-    "aws_sqs",
-    queueNameFromUrl(opts.queueUrl),
-    typeof tp === "string" ? tp : undefined,
-    agentName,
-    fn,
-  );
-}
-
-async function processInTrace<T>(
-  system: string,
-  destination: string | undefined,
-  traceparent: string | undefined,
-  agentName: string,
-  fn: (handle: RunHandle) => Promise<T> | T,
-): Promise<T> {
-  // A malformed value would only be ignored downstream; checking here keeps the
-  // outcome ("fresh trace") explicit.
-  const incoming = traceparent && extractTraceparent(traceparent) ? traceparent : undefined;
-  const result = await runAsync({ agentName, incomingTraceparent: incoming }, (handle) =>
-    spanAsync(
-      {
-        name: destination ? `process ${destination}` : "process",
-        type: "custom",
-        metadata: {
-          "messaging.system": system,
-          "messaging.operation.type": "process",
-          ...(destination ? { "messaging.destination.name": destination } : {}),
-        },
-      },
-      async () => fn(handle),
-    ),
-  );
-  return result as T;
 }
 
 /* ------------------------------------------------------------------------ */

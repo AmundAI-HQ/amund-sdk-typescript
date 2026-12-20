@@ -652,6 +652,11 @@ export interface RunOptions extends HarnessOptions {
 }
 
 export interface RunHandle {
+  /**
+   * This run's trace id (32 lowercase hex characters), the id Amund shows for the
+   * run. Read-only. Mirrors Python's `trace_id`.
+   */
+  readonly traceId: string;
   setOutcome(success: boolean, outcome?: string): void;
   setError(message: string): void;
   /** Internal — set by `runSync`/`runAsync`. */
@@ -660,6 +665,9 @@ export interface RunHandle {
 
 function buildRunHandle(state: TraceState): RunHandle {
   return {
+    get traceId() {
+      return state.traceId;
+    },
     setOutcome(success, outcome) {
       state.success = success;
       if (outcome !== undefined) state.outcome = outcome;

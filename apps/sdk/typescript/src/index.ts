@@ -93,6 +93,13 @@ import {
   spanSync as _spanSync,
   _resetForTesting as _resetTracingForTesting,
 } from "./_internal/tracing";
+import { isQueueConsumerEnabled } from "./_internal/env";
+import {
+  continueFromBullMqJob as _continueFromBullMqJob,
+  continueFromSqsMessage as _continueFromSqsMessage,
+  type QueueJobLike,
+  type SqsMessageLike,
+} from "./_internal/queue-consumer";
 import { setHarnessDefault, type HarnessOptions } from "./_internal/harness";
 export { computeHarnessHash } from "./_internal/harness";
 export type {
@@ -136,6 +143,7 @@ import {
 export type { SpanData, SpanType, SpanStatus, ContextSegment } from "./_internal/spans";
 export type { RunHandle, RunOptions, SpanHandle, SpanOptions };
 export type { DeliveryStats, QuotaState };
+export type { QueueJobLike, SqsMessageLike };
 export type { RedactionOptions, RedactionConfig } from "./_internal/redaction";
 export {
   BAGGAGE_PROCESS_ID_KEY,
@@ -653,6 +661,42 @@ export function runTraced<T>(
 ): Promise<T | undefined> {
   ensureInitializedForRun();
   return _runAsync(options, fn);
+}
+
+/**
+ * Process one BullMQ job inside the run that added it to the queue.
+ *
+ * Opt-in: set `AMUND_CAPTURE_QUEUE_CONSUMER=1` in the worker. Without it this only
+ * calls `fn`, with no run open, so `handle` is `undefined`. A job with no trace
+ * header starts a run of its own. What `fn` returns or throws reaches the caller
+ * unchanged.
+ *
+ *     new Worker("jobs", (job) =>
+ *       amund.continueFromBullMqJob(job, "jobs-worker", () => handleJob(job)),
+ *     );
+ */
+export async function continueFromBullMqJob<T>(
+  job: QueueJobLike,
+  agentName: string,
+  fn: (handle: RunHandle | undefined) => Promise<T> | T,
+): Promise<T> {
+  if (isQueueConsumerEnabled()) ensureInitializedForRun();
+  return _continueFromBullMqJob(job, agentName, fn);
+}
+
+/**
+ * Process one received SQS message inside the run that sent it. Opt-in and
+ * pass-through exactly like `continueFromBullMqJob`. `queueUrl` only names the
+ * step. Mirrors Python's `amund.queue_capture.continue_from_sqs_message()`.
+ */
+export async function continueFromSqsMessage<T>(
+  message: SqsMessageLike,
+  agentName: string,
+  fn: (handle: RunHandle | undefined) => Promise<T> | T,
+  opts: { queueUrl?: string } = {},
+): Promise<T> {
+  if (isQueueConsumerEnabled()) ensureInitializedForRun();
+  return _continueFromSqsMessage(message, agentName, fn, opts);
 }
 
 /**

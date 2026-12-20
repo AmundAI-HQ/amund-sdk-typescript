@@ -529,6 +529,18 @@ Opt out with `AMUND_CAPTURE_INFRA=0`, or per kind with `AMUND_CAPTURE_DB=0`,
 queue spans; the rest become one summary span. Full details, including what is never recorded:
 https://docs.amundai.com/sdk/infra-capture
 
+A worker's run is separate from the run that queued the job. To join them, set
+`AMUND_CAPTURE_QUEUE_CONSUMER=1` in the worker and wrap the handler:
+
+```ts
+new Worker("jobs", (job) => amund.continueFromBullMqJob(job, "jobs-worker", () => handleJob(job)));
+// SQS: amund.continueFromSqsMessage(message, "jobs-worker", () => handleJob(message), { queueUrl })
+```
+
+The producer must have recorded the publish inside a run, because that is when the trace header is
+added to the job. Like the other queue and database capture, that needs `require()` or
+OpenTelemetry's import hook.
+
 ## Transport
 
 `run()`/`span()`/`record()` emit real `@opentelemetry/sdk-trace-node`

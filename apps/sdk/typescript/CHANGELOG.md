@@ -12,6 +12,15 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+### Added
+
+- **`traceId` on the object `run()` and `runTraced()` give you.** Read-only. Save it to send user
+  feedback for the run later. Before, you had to read it out of a `traceparent` header.
+- **`continueFromBullMqJob()` and `continueFromSqsMessage()` are exported**, so a worker can join
+  its run to the run that queued the job. They existed in 0.7.0 but could not be imported. Set
+  `AMUND_CAPTURE_QUEUE_CONSUMER=1` in the worker; without it they only call your handler, and the
+  handle they pass is `undefined`.
+
 ## [0.12.0] — 2026-12-19
 
 Stable release of the release candidate below, with no code changes. Accepted on dev on 2026-12-19:
