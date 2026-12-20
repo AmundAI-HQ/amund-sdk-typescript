@@ -12,6 +12,22 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+### Added
+
+- **`traceId` on the object `run()` and `runTraced()` give you.** Read-only. Save it to send user
+  feedback for the run later. Before, you had to read it out of a `traceparent` header.
+- **`continueFromBullMqJob()` and `continueFromSqsMessage()` are exported**, so a worker can join
+  its run to the run that queued the job. They existed in 0.7.0 but could not be imported. Set
+  `AMUND_CAPTURE_QUEUE_CONSUMER=1` in the worker; without it they only call your handler, and the
+  handle they pass is `undefined`.
+
+### Fixed
+
+- **A badly pasted API key no longer crashes your app.** With a space or line break inside the key,
+  `init()` threw, and with such a key in `AMUND_API_KEY` so did every `run()`. The SDK now logs one
+  warning, without the key, and stays off. Spaces and line breaks around a key passed to `init()`
+  are ignored, as they already were for `AMUND_API_KEY`.
+
 ## [0.12.0] — 2026-12-19
 
 Stable release of the release candidate below, with no code changes. Accepted on dev on 2026-12-19:

@@ -12,11 +12,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   BullMqInstrumentation,
   SqsInstrumentation,
-  continueFromBullMqJob,
-  continueFromSqsMessage,
   patchBullMqQueue,
   patchSqsClient,
 } from "../src/_internal/queue-capture";
+import { continueFromBullMqJob, continueFromSqsMessage } from "../src/_internal/queue-consumer";
 import type { SpanData } from "../src/_internal/spans";
 import { getActiveTraceState, runAsync, type TraceState } from "../src/_internal/tracing";
 
