@@ -328,6 +328,7 @@ function logDestinationOnce(endpoint: string): void {
 }
 
 let malformedKeyWarned = false;
+let unusableKeyWarned = false;
 
 function warnIfKeyMalformed(apiKey: string): void {
   if (malformedKeyWarned) return;
@@ -335,6 +336,29 @@ function warnIfKeyMalformed(apiKey: string): void {
   if (problem === null) return;
   malformedKeyWarned = true;
   logger("warn", `amund: Amund API key looks malformed (${problem}). Check AMUND_API_KEY.`);
+}
+
+/** The explicit key, else `AMUND_API_KEY`, without the whitespace around it. */
+function resolveApiKey(explicit?: string): string | undefined {
+  const key: unknown = explicit ?? readApiKeyFromEnv();
+  return typeof key === "string" ? key.trim() : undefined;
+}
+
+/**
+ * True when the key cannot be sent in an HTTP header: a space, line break or control
+ * character inside it. Warns once per process, never throws, never logs the key.
+ * Mirrors Python's `_is_malformed_key`.
+ */
+function isUnusableKey(apiKey: string): boolean {
+  if (!/[\s\x00-\x1f\x7f]/.test(apiKey)) return false;
+  if (!unusableKeyWarned) {
+    unusableKeyWarned = true;
+    logger(
+      "warn",
+      "amund: API key looks malformed: it contains a space or line break (copy it again into AMUND_API_KEY); tracing is off",
+    );
+  }
+  return true;
 }
 
 function resolveEndpoint(explicit?: string): string {
@@ -368,7 +392,7 @@ function buildSingleton(opts: InitOptions, redaction: RedactionConfig): Singleto
   if (readIsDisabled()) {
     return null;
   }
-  const apiKey = opts.apiKey ?? readApiKeyFromEnv();
+  const apiKey = resolveApiKey(opts.apiKey);
   if (!apiKey) {
     if (!noApiKeyWarningEmitted) {
       logger(
@@ -379,9 +403,7 @@ function buildSingleton(opts: InitOptions, redaction: RedactionConfig): Singleto
     }
     return null;
   }
-  if (/[\s\x00-\x1f\x7f]/.test(apiKey)) {
-    throw new Error("amund: AMUND_API_KEY must not contain whitespace or control characters");
-  }
+  if (isUnusableKey(apiKey)) return null;
   warnIfKeyMalformed(apiKey);
   const endpoint = resolveEndpoint(opts.endpoint);
   const flushIntervalSeconds = opts.flushIntervalSeconds ?? getFlushIntervalSeconds();
@@ -517,10 +539,9 @@ export function init(options: InitOptions = {}): void {
   // singleton state, so a misconfigured init leaves the previous client
   // intact and the spec scenario "no Client is constructed" holds.
   const redaction = buildRedactionConfig(options.redaction);
-  const candidateKey = options.apiKey ?? readApiKeyFromEnv();
-  if (candidateKey && /[\s\x00-\x1f\x7f]/.test(candidateKey)) {
-    throw new Error("amund: AMUND_API_KEY must not contain whitespace or control characters");
-  }
+  // Before touching the singleton: a bad key leaves a working client in place.
+  const candidateKey = resolveApiKey(options.apiKey);
+  if (candidateKey && isUnusableKey(candidateKey)) return;
   setPropagateDefault(options.propagateTraceContext);
 
   try {
@@ -782,7 +803,7 @@ export async function recordOutcomeByKey(
 ): Promise<RecordOutcomeByKeyResult | RecordOutcomeByKeyBatchResult | null> {
   try {
     if (readIsDisabled()) return null;
-    const apiKey = options.apiKey ?? singleton?.apiKey ?? readApiKeyFromEnv();
+    const apiKey = resolveApiKey(options.apiKey ?? singleton?.apiKey);
     if (!apiKey) {
       if (!noApiKeyWarningEmitted) {
         logger(
@@ -793,6 +814,7 @@ export async function recordOutcomeByKey(
       }
       return null;
     }
+    if (isUnusableKey(apiKey)) return null;
     const endpoint = options.endpoint ?? singleton?.endpoint ?? resolveEndpoint();
     return await sendRecordOutcomesByKey(endpoint, apiKey, input, {
       dryRun: options.dryRun,
@@ -1029,6 +1051,7 @@ export function _resetForTesting(): void {
   getOtelEngine().resetForTesting();
   noApiKeyWarningEmitted = false;
   malformedKeyWarned = false;
+  unusableKeyWarned = false;
   lastLoggedEndpoint = null;
   promptLinkLogged = false;
   _setSource(null);
