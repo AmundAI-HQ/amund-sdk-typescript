@@ -54,9 +54,9 @@ import {
 import {
   addPromptRef,
   mergeRecordKeys,
-  normalizeAgentVersion,
   normalizeProcessId,
   normalizePromptRef,
+  resolveAgentVersionAlias,
   safeEntries,
   warnPromptRejected,
   type PromptRef,
@@ -287,7 +287,7 @@ export function getSource(): string | null {
 let _agentVersionDefault: string | undefined;
 
 export function setAgentVersionDefault(value: unknown): void {
-  _agentVersionDefault = normalizeAgentVersion(value);
+  _agentVersionDefault = resolveAgentVersionAlias(value, undefined);
 }
 
 // SETUP-10: `init({ captureEndUser: true })` opt-in. Off by default: adapters
@@ -649,6 +649,11 @@ export interface RunOptions extends HarnessOptions {
    * 128 characters. Mirrors Python's `run(agent_version=...)`.
    */
   agentVersion?: string;
+  /**
+   * Alias of `agentVersion` (REL-ID-02). Throws if both are provided and differ
+   * after validation (control chars stripped, trimmed, max 128 chars).
+   */
+  release?: string;
 }
 
 export interface RunHandle {
@@ -720,6 +725,8 @@ function startTrace(opts: RunOptions): {
   if (isValidInternalSource(opts.source)) {
     state.sourceOverride = opts.source;
   }
+  // REL-ID-02: validate release/agentVersion alias before creating trace state or sending data.
+  const resolvedAgentVersion = resolveAgentVersionAlias(opts.agentVersion, opts.release);
   // ATTR-01/04. Both are normalised without ever throwing, so a bad value costs
   // that value, not the callback the trace wraps.
   try {
@@ -730,7 +737,7 @@ function startTrace(opts: RunOptions): {
     }
     const processId = normalizeProcessId(opts.processId);
     if (processId !== undefined) state.processId = processId;
-    const agentVersion = normalizeAgentVersion(opts.agentVersion) ?? _agentVersionDefault;
+    const agentVersion = resolvedAgentVersion ?? _agentVersionDefault;
     if (agentVersion !== undefined) state.agentVersion = agentVersion;
     const harness = resolveTraceHarness(opts);
     if (harness !== undefined) state.harness = harness;

@@ -124,12 +124,37 @@ export function safeEntries(input: unknown): Array<[string, unknown]> {
   return out;
 }
 
-/** Trim and truncate to 128; empty or non-string yields undefined. */
+const CONTROL_CHARS_RE = /[\x00-\x1f\x7f]/g;
+
+/** Strip control chars, trim, and truncate to 128; empty or non-string yields undefined. */
 export function normalizeAgentVersion(v: unknown): string | undefined {
   const raw = plainToString(v);
   if (raw === null) return undefined;
-  const s = raw.trim().slice(0, MAX_AGENT_VERSION_LENGTH);
+  const s = raw.replace(CONTROL_CHARS_RE, "").trim().slice(0, MAX_AGENT_VERSION_LENGTH);
   return s.length > 0 ? s : undefined;
+}
+
+/**
+ * Resolve `release` as an alias of `agentVersion` (REL-ID-02).
+ * Throws if both are provided and differ after validation.
+ */
+export function resolveAgentVersionAlias(
+  agentVersion: unknown,
+  release: unknown,
+): string | undefined {
+  if (agentVersion !== undefined && release !== undefined) {
+    const normAv = normalizeAgentVersion(agentVersion);
+    const normRel = normalizeAgentVersion(release);
+    if (normAv !== normRel) {
+      throw new Error(
+        `amund: conflicting release=${JSON.stringify(release)} and agentVersion=${JSON.stringify(agentVersion)}; pass only one or matching values`,
+      );
+    }
+    return normAv;
+  }
+  return release !== undefined
+    ? normalizeAgentVersion(release)
+    : normalizeAgentVersion(agentVersion);
 }
 
 /** Trim and truncate to 128; empty or non-string/number yields undefined. */
