@@ -596,6 +596,34 @@ init({
 | `ip_address`        | IPv4 + IPv6 — **default OFF** (often legitimate metadata)                                                                            | `[REDACTED:ip]`          |
 | `secret_assignment` | `password=` / `client_secret:` / `authorization: Bearer …` / `PGPASSWORD=`. Excludes token _counts_ (`input_tokens=`, `max_tokens=`) | `[REDACTED:secret]`      |
 
+## MCP capture (opt-in)
+
+Off by default. Enable with `AMUND_CAPTURE_MCP_STRUCTURED_CONTENT=true` or
+`init({ captureMcpStructuredContent: true })` (an explicit boolean in `init()`
+overrides the env var; `undefined` defers to it).
+
+There is no MCP auto-instrumentation yet — call `captureMcpToolResult()`
+explicitly on tool results and merge the returned `mcp.*` attributes into your
+span metadata:
+
+```ts
+import { captureMcpToolResult } from "@amundai/sdk";
+
+const mcpAttrs = captureMcpToolResult(toolResult, { spanMetadata });
+```
+
+- **Audit-only:** captured `mcp.*` fields (including `mcp.task.status`) are for
+  audit only and are never evidence of success, verification, or task completion.
+- **Truncation marker:** oversized payloads are capped at `DEFAULT_MAX_MCP_BYTES`
+  UTF-8 bytes (configurable via `maxBytes`). When truncated,
+  `mcp.capture.truncated: true` is set and the serialized value ends with
+  `...[truncated]` (not valid JSON).
+- **Task handle validation:** `mcp.task.status` and `mcp.task.status_at` (and
+  payload-derived `mcp.task.arguments`) are only captured when a valid opaque
+  `task_id` is present.
+- **Edge redaction is always on** for `mcp.*` attributes (falls back to the
+  default enabled redaction config if no SDK client is initialized).
+
 ## Docs
 
 Full reference — every adapter, all `init()` options, configuration,

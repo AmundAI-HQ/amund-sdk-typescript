@@ -197,6 +197,7 @@ export interface ExtractedContext {
  *   - version === "00"
  *   - trace_id is 32 lowercase hex chars (and not all-zero)
  *   - span_id  is 16 lowercase hex chars (and not all-zero)
+ *   - flags    is 2 lowercase hex chars
  */
 export function extractTraceparent(
   headers: HeadersLike | string | null | undefined,
@@ -206,12 +207,13 @@ export function extractTraceparent(
   if (!raw) return null;
   const parts = raw.split("-");
   if (parts.length !== 4) return null;
-  const [version, traceId, spanId] = parts as [string, string, string, string];
+  const [version, traceId, spanId, flags] = parts as [string, string, string, string];
   if (version !== W3C_VERSION) return null;
   if (traceId.length !== TRACE_ID_LEN) return null;
   if (spanId.length !== SPAN_ID_LEN) return null;
   if (!/^[0-9a-f]+$/.test(traceId)) return null;
   if (!/^[0-9a-f]+$/.test(spanId)) return null;
+  if (!/^[0-9a-f]{2}$/.test(flags)) return null;
   if (/^0+$/.test(traceId)) return null;
   if (/^0+$/.test(spanId)) return null;
   return { traceId, parentSpanId: spanId };
