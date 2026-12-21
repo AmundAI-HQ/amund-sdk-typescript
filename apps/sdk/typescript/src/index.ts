@@ -225,7 +225,7 @@ export {
   MCP_TRACEPARENT_ATTR,
   MCP_CAPTURE_TRUNCATED_ATTR,
 } from "./mcp-capture";
-export type { CaptureMcpOptions } from "./mcp-capture";
+export type { CaptureMcpOptions, CapturedMcpAttributes } from "./mcp-capture";
 
 export const version = SDK_VERSION;
 
@@ -284,10 +284,10 @@ export interface InitOptions extends HarnessOptions {
    */
   propagateTraceContext?: boolean;
   /**
-   * Opt-in, default `false`. When `true`, captures MCP `structuredContent`,
-   * task handles, and W3C `traceparent` from MCP `_meta` via
-   * `captureMcpToolResult()`. Mirrors Python's
-   * `init(capture_mcp_structured_content=...)`.
+   * Opt-in, off by default; undefined defers to AMUND_CAPTURE_MCP_STRUCTURED_CONTENT.
+   * When `true`, captures MCP `structuredContent`, task handles, and W3C
+   * `traceparent` from MCP `_meta` via `captureMcpToolResult()`. Mirrors
+   * Python's `init(capture_mcp_structured_content=...)`.
    */
   captureMcpStructuredContent?: boolean;
 }
