@@ -36,13 +36,33 @@ RETRY_KEYS = {
 }
 
 
+def _md_cell(text: Any) -> str:
+    """Escape dynamic text for safe interpolation in Markdown headers/tables."""
+    s = str(text)
+    s = s.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    s = s.replace("|", "\\|")
+    s = s.replace("`", "\\`")
+    s = s.replace("<", "&lt;").replace(">", "&gt;")
+    return s
+
+
 def _collect_advice_ids(attr: dict[str, Any]) -> list[str]:
     result = attr.get("live_check_result") or {}
     return [str(a.get("id", "unknown")) for a in result.get("all_advice") or []]
 
 
 def _present_keys(attrs: list[dict[str, Any]], candidates: set[str]) -> list[str]:
-    return sorted({a.get("name", "") for a in attrs if a.get("name") in candidates})
+    present: set[str] = set()
+    for a in attrs:
+        name = a.get("name", "")
+        if name not in candidates:
+            continue
+        if candidates is TOOL_CALL_ID_KEYS:
+            value = a.get("value")
+            if value is None or value == "":
+                continue
+        present.add(str(name))
+    return sorted(present)
 
 
 def build_report(
@@ -64,18 +84,19 @@ def build_report(
     )
 
     lines: list[str] = [
-        f"## OTel Weaver Live-Check Report ({label})",
+        f"## OTel Weaver Live-Check Report ({_md_cell(label)})",
         "",
         "> **Conformance only — never implies success.**",
         "> This report measures telemetry schema conformance against pinned OpenTelemetry",
         "> semantic conventions. Schema conformance does not verify business outcomes,",
         "> task completion, or agent correctness (spec §9).",
         ">",
-        f"> **Pinned versions:** Weaver `{weaver_version}` · "
-        f"OpenTelemetry semantic-conventions `{semconv_version}` "
+        f"> **Pinned versions:** Weaver `{_md_cell(weaver_version)}` · "
+        f"OpenTelemetry semantic-conventions `{_md_cell(semconv_version)}` "
         "(GenAI agent spans are still **Development** status).",
         ">",
         "> **Mode:** Non-blocking (`continue-on-error: true`).",
+        "> **Caveat:** Checked against static representative fixtures, not live traffic.",
         "",
         "### Summary Counts",
         "",
@@ -100,14 +121,14 @@ def build_report(
             ]
         )
         for advice_id, count in sorted(type_counts.items()):
-            lines.append(f"| `{advice_id}` | {count} |")
+            lines.append(f"| `{_md_cell(advice_id)}` | {count} |")
         lines.append("")
 
     lines.extend(
         [
             "### Observed Attributes per Span",
             "",
-            "| Span | Tool-Call IDs | Errors | Retries | Non-registry / Flagged | Missing Expected |",
+            "| Span | Tool-Call IDs | Errors | Retries | Flagged Advice (excl. not_stable) | Missing Expected |",
             "| :--- | :--- | :--- | :--- | :--- | :--- |",
         ]
     )
@@ -124,9 +145,11 @@ def build_report(
         flagged: list[str] = []
         for attr in attrs:
             advice_ids = _collect_advice_ids(attr)
-            interesting = [a for a in advice_ids if a != "not_stable"]
+            interesting = [_md_cell(a) for a in advice_ids if a != "not_stable"]
             if interesting:
-                flagged.append(f"`{attr.get('name')}` ({', '.join(interesting)})")
+                flagged.append(
+                    f"`{_md_cell(attr.get('name'))}` ({', '.join(interesting)})"
+                )
 
         missing_expected: list[str] = []
         op_name = next(
@@ -142,26 +165,42 @@ def build_report(
             return ", ".join(items) if items else "—"
 
         lines.append(
-            f"| `{name}` | {_fmt([f'`{k}`' for k in tool_ids])} "
-            f"| {_fmt([f'`{k}`' for k in errors])} "
-            f"| {_fmt([f'`{k}`' for k in retries])} "
+            f"| `{_md_cell(name)}` | {_fmt([f'`{_md_cell(k)}`' for k in tool_ids])} "
+            f"| {_fmt([f'`{_md_cell(k)}`' for k in errors])} "
+            f"| {_fmt([f'`{_md_cell(k)}`' for k in retries])} "
             f"| {_fmt(flagged)} "
             f"| {_fmt(missing_expected)} |"
         )
 
     lines.append("")
+    if seen_reg:
+        lines.extend(
+            [
+                "### Registry Attributes Arrived",
+                "",
+                ", ".join(f"`{_md_cell(k)}`" for k in seen_reg),
+                "",
+            ]
+        )
+
     if seen_non_reg:
         lines.extend(
             [
                 "### Non-Registry Attributes Arrived",
                 "",
-                ", ".join(f"`{k}`" for k in seen_non_reg),
+                ", ".join(f"`{_md_cell(k)}`" for k in seen_non_reg),
                 "",
             ]
         )
 
     lines.extend(
         [
+            "### Next Steps",
+            "",
+            "- Download the `weaver-live-check-report-*` workflow artifact to inspect the full `live_check.json` and `report.md`.",
+            "- **Needs action:** `violation` advisories and `Missing Expected` entries (update SDK emission or fixtures).",
+            "- **Expected noise:** `not_stable` advisories (GenAI semantic conventions remain in **Development** status).",
+            "",
             "---",
             "Note: `not_stable` advisories are expected for GenAI agent attributes because",
             "those conventions remain in **Development** status.",
@@ -181,7 +220,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    data = json.loads(args.input_json.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(args.input_json.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(
+            f"error: failed to read Weaver live-check JSON {args.input_json}: {exc}",
+            file=sys.stderr,
+        )
+        return 1
+
+    if not isinstance(data, dict):
+        print(
+            f"error: expected JSON object in {args.input_json}, got {type(data).__name__}",
+            file=sys.stderr,
+        )
+        return 1
     report = build_report(
         data,
         weaver_version=args.weaver_version,
