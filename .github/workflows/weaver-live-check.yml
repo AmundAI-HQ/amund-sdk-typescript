@@ -98,10 +98,12 @@ jobs:
               >> "${GITHUB_STEP_SUMMARY}"; then
               echo "::warning::Weaver live-check report script failed."
               echo "> **WARNING: Weaver live-check report script failed** — check job logs." >> "${GITHUB_STEP_SUMMARY}"
+              exit 1
             fi
           else
             echo "::warning::Weaver live_check.json was not produced."
             echo "> **WARNING: Weaver live-check did not produce live_check.json** — check job logs." >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
           fi
 
       - name: Upload live-check report
