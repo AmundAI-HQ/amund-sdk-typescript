@@ -67,6 +67,7 @@ import {
   type DeliveryStats,
   type QuotaState,
 } from "./_internal/transport";
+import { resolveAgentVersionAlias } from "./_internal/attribution";
 import {
   getActiveTraceState as _getActiveTraceState,
   getLastTrace as _getLastTrace,
@@ -265,6 +266,11 @@ export interface InitOptions extends HarnessOptions {
    */
   agentVersion?: string;
   /**
+   * Alias of `agentVersion` (REL-ID-02). Throws if both are provided and differ
+   * after validation (control chars stripped, trimmed, max 128 chars).
+   */
+  release?: string;
+  /**
    * Opt-in, default `false`. When `true`, the OpenAI adapter reads each call's
    * `user` / `safety_identifier` and the Anthropic adapter reads
    * `metadata.user_id`, and sets the trace `user_id` to
@@ -444,7 +450,8 @@ function buildSingleton(opts: InitOptions, redaction: RedactionConfig): Singleto
   const explicitSource = isValidInternalSource(opts.source) ? opts.source! : undefined;
   const resolvedSource = explicitSource ?? readInternalSourceFromEnv() ?? null;
   _setSource(resolvedSource);
-  setAgentVersionDefault(opts.agentVersion);
+  const resolvedAgentVersion = resolveAgentVersionAlias(opts.agentVersion, opts.release);
+  setAgentVersionDefault(resolvedAgentVersion);
   setHarnessDefault(opts);
   setCaptureEndUser(opts.captureEndUser);
   // ATTR-06: git revision (env vars, then `git rev-parse HEAD` on Node) and
@@ -563,6 +570,8 @@ export function init(options: InitOptions = {}): void {
   // singleton state, so a misconfigured init leaves the previous client
   // intact and the spec scenario "no Client is constructed" holds.
   const redaction = buildRedactionConfig(options.redaction);
+  // REL-ID-02: validate release/agentVersion alias before mutating singleton state.
+  resolveAgentVersionAlias(options.agentVersion, options.release);
   // Before touching the singleton: a bad key leaves a working client in place.
   const candidateKey = resolveApiKey(options.apiKey);
   if (candidateKey && isUnusableKey(candidateKey)) return;
