@@ -272,6 +272,24 @@ describe("MCP capture (#623)", () => {
     });
   });
 
+  it("preserves valid JSON when capturing nested containers under secret keys", () => {
+    setCaptureMcpDefault(true);
+    const captured = captureMcpToolResult({
+      structuredContent: {
+        password: ["hunter2"], // pragma: allowlist secret
+        api_key: { raw: "not-prefixed" }, // pragma: allowlist secret
+        safe: "hello",
+      },
+    });
+    const rawJson = captured[MCP_STRUCTURED_CONTENT_ATTR] as string;
+    expect(() => JSON.parse(rawJson)).not.toThrow();
+    expect(JSON.parse(rawJson)).toEqual({
+      api_key: { raw: "[REDACTED:secret]" },
+      password: ["[REDACTED:secret]"],
+      safe: "hello",
+    });
+  });
+
   it("enforces task_id boundary length and character restrictions", () => {
     expect(validateTaskId("a".repeat(MAX_MCP_TASK_ID_LEN))).toBe("a".repeat(MAX_MCP_TASK_ID_LEN));
     expect(validateTaskId("a".repeat(MAX_MCP_TASK_ID_LEN + 1))).toBeNull();

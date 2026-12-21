@@ -186,9 +186,19 @@ function serializeRedacted(
   maxBytes: number,
 ): [string, boolean] {
   const redacted = redactValue(value, redactionConfig);
-  // Run string-level redaction on the serialized JSON so key-context patterns
-  // (`secret_assignment`: `"password":"..."`) also fire on object entries.
-  const serialized = redactString(stableStringify(redacted), redactionConfig);
+  // Run value-shaped and custom patterns on the serialized JSON, but strip
+  // `secret_assignment` so nested containers under secret keys (e.g.
+  // `"api_key":{`, `"password":[`) are not corrupted into invalid JSON.
+  // Key-context redaction for secret keys already ran recursively in redactValue().
+  const jsonText = stableStringify(redacted);
+  let serialized: string;
+  if (redactionConfig.enabled && redactionConfig.enabledPatterns.has("secret_assignment")) {
+    const postPatterns = new Set(redactionConfig.enabledPatterns);
+    postPatterns.delete("secret_assignment");
+    serialized = redactString(jsonText, redactionConfig, postPatterns);
+  } else {
+    serialized = redactString(jsonText, redactionConfig);
+  }
   return truncateUtf8(serialized, maxBytes);
 }
 
