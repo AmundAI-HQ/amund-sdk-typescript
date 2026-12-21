@@ -14,6 +14,11 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ### Added
 
+- **Opt-in MCP `structuredContent`, task handle and `traceparent` capture (#30).** Off by default;
+  enable with `AMUND_CAPTURE_MCP_STRUCTURED_CONTENT=1` or
+  `init({ captureMcpStructuredContent: true })`. Exports `captureMcpToolResult`,
+  `extractMcpTraceparent`, `isMcpCaptureEnabled`, `validateTaskId`, and the related MCP attribute
+  constants and `CaptureMcpOptions` type.
 - **`traceId` on the object `run()` and `runTraced()` give you.** Read-only. Save it to send user
   feedback for the run later. Before, you had to read it out of a `traceparent` header.
 - **`continueFromBullMqJob()` and `continueFromSqsMessage()` are exported**, so a worker can join
