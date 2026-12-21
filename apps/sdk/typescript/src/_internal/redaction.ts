@@ -134,6 +134,13 @@ export const SECRET_ASSIGNMENT_SOURCE =
   "\\s*(?:bearer\\s+)?" +
   '(?:"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|(\\\\+")[^"]*?(?<!\\\\)\\3|\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]]+)';
 
+const SECRET_KEY_NAME_RE = new RegExp(`(?:${SECRET_ASSIGNMENT_KEYS})$`, "i");
+
+/** True when an object key names a secret field (e.g. `password`, `api_key`, `PGPASSWORD`). */
+function isSecretKeyName(key: string): boolean {
+  return SECRET_KEY_NAME_RE.test(key);
+}
+
 /**
  * Replace secret assignments while preserving quoted keys and quote delimiters
  * in plain, escaped and double-encoded JSON (amund-agile#610).
@@ -281,36 +288,8 @@ export function buildRedactionConfig(options?: RedactionOptions): RedactionConfi
   const opts = options ?? {};
   const enabled = opts.enabled !== false;
 
-  if (!enabled) {
-    return {
-      enabled: false,
-      enabledPatterns: new Set<string>(),
-      extraCompiled: [],
-    };
-  }
-
-  // Mandatory-pattern lock-down.
-  const disabled = new Set(opts.disabledPatterns ?? []);
-  for (const key of disabled) {
-    if (MANDATORY_PATTERNS.has(key)) {
-      throw new Error(`redaction pattern '${key}' cannot be disabled (server-side mandatory)`);
-    }
-  }
-
-  // Active set: every catalogue key NOT in default-off NOT in disabled.
-  const active = new Set<string>();
-  for (const key of PATTERN_ORDER) {
-    if (DEFAULT_OFF_PATTERNS.has(key)) continue;
-    if (disabled.has(key)) continue;
-    active.add(key);
-  }
-  // Re-add any default-off pattern the user explicitly opted in to via a
-  // `disabledPatterns` membership check is the wrong direction — the only
-  // way to enable `ip_address` from the SDK today is through a future
-  // `enabledPatterns` option. The spec keeps it default-off; tests pass
-  // an explicit `enabledPatterns` set via the lower-level `redactString`.
-
-  // Custom regex validation.
+  // Custom regex validation (runs even when built-ins are disabled so
+  // `enabled: false` + `extraPatterns` still enforces customer rules).
   const extraInput = opts.extraPatterns ?? [];
   if (extraInput.length > EXTRA_PATTERN_CAP) {
     throw new Error(
@@ -334,6 +313,35 @@ export function buildRedactionConfig(options?: RedactionOptions): RedactionConfi
     }
     extraCompiled.push(compiled);
   }
+
+  if (!enabled) {
+    return {
+      enabled: false,
+      enabledPatterns: new Set<string>(),
+      extraCompiled,
+    };
+  }
+
+  // Mandatory-pattern lock-down.
+  const disabled = new Set(opts.disabledPatterns ?? []);
+  for (const key of disabled) {
+    if (MANDATORY_PATTERNS.has(key)) {
+      throw new Error(`redaction pattern '${key}' cannot be disabled (server-side mandatory)`);
+    }
+  }
+
+  // Active set: every catalogue key NOT in default-off NOT in disabled.
+  const active = new Set<string>();
+  for (const key of PATTERN_ORDER) {
+    if (DEFAULT_OFF_PATTERNS.has(key)) continue;
+    if (disabled.has(key)) continue;
+    active.add(key);
+  }
+  // Re-add any default-off pattern the user explicitly opted in to via a
+  // `disabledPatterns` membership check is the wrong direction — the only
+  // way to enable `ip_address` from the SDK today is through a future
+  // `enabledPatterns` option. The spec keeps it default-off; tests pass
+  // an explicit `enabledPatterns` set via the lower-level `redactString`.
 
   return {
     enabled: true,
@@ -473,39 +481,41 @@ export function redactString(
   config: RedactionConfig,
   enabledOverride?: ReadonlySet<string>,
 ): string {
-  if (!config.enabled && enabledOverride === undefined) {
+  if (!config.enabled && config.extraCompiled.length === 0 && enabledOverride === undefined) {
     return s;
   }
   if (s.length === 0) return s;
 
-  const enabled = resolveEnabled(config, enabledOverride);
   let out = s;
 
-  for (const key of PATTERN_ORDER) {
-    if (!enabled.has(key)) continue;
-    const re = PATTERNS[key];
-    if (re === undefined) continue;
-    // Reset `lastIndex` defensively (shared global regex state).
-    re.lastIndex = 0;
-    const replacement = `[REDACTED:${SHORT_KEYS[key]}]`;
-    // Only the digit-run patterns are kept off identifiers (MHQ-1412).
-    const protectedIds: string[] = [];
-    let text = ID_SHIELDED_PATTERNS.has(key) ? shieldIds(out, protectedIds) : out;
-    if (key === "credit_card") {
-      text = text.replace(re, (m) => (luhnValid(m) ? replacement : m));
-    } else if (key === "aadhaar_in") {
-      text = text.replace(re, (m) => (verhoeffValid(m) ? replacement : m));
-    } else if (key === "secret_assignment") {
-      text = text.replace(re, (_m, prefix: string | undefined, quote: string | undefined) => {
-        if (prefix !== undefined && quote !== undefined) {
-          return `${prefix}${quote}${replacement}${quote}`;
-        }
-        return replacement;
-      });
-    } else {
-      text = text.replace(re, replacement);
+  if (config.enabled || enabledOverride !== undefined) {
+    const enabled = resolveEnabled(config, enabledOverride);
+    for (const key of PATTERN_ORDER) {
+      if (!enabled.has(key)) continue;
+      const re = PATTERNS[key];
+      if (re === undefined) continue;
+      // Reset `lastIndex` defensively (shared global regex state).
+      re.lastIndex = 0;
+      const replacement = `[REDACTED:${SHORT_KEYS[key]}]`;
+      // Only the digit-run patterns are kept off identifiers (MHQ-1412).
+      const protectedIds: string[] = [];
+      let text = ID_SHIELDED_PATTERNS.has(key) ? shieldIds(out, protectedIds) : out;
+      if (key === "credit_card") {
+        text = text.replace(re, (m) => (luhnValid(m) ? replacement : m));
+      } else if (key === "aadhaar_in") {
+        text = text.replace(re, (m) => (verhoeffValid(m) ? replacement : m));
+      } else if (key === "secret_assignment") {
+        text = text.replace(re, (_m, prefix: string | undefined, quote: string | undefined) => {
+          if (prefix !== undefined && quote !== undefined) {
+            return `${prefix}${quote}${replacement}${quote}`;
+          }
+          return replacement;
+        });
+      } else {
+        text = text.replace(re, replacement);
+      }
+      out = protectedIds.length > 0 ? unshieldIds(text, protectedIds) : text;
     }
-    out = protectedIds.length > 0 ? unshieldIds(text, protectedIds) : text;
   }
 
   // Custom patterns last.
@@ -542,15 +552,25 @@ export const DEPTH_MARKER = "[REDACTED:depth]";
  * objects; non-plain objects (Date, Map, etc.) are returned as-is so we
  * don't accidentally serialise customer-internal types.
  */
-export function redactValue(value: unknown, config: RedactionConfig, depth = 0): unknown {
-  if (!config.enabled) return value;
+export function redactValue(
+  value: unknown,
+  config: RedactionConfig,
+  depth = 0,
+  underSecretKey = false,
+): unknown {
+  if (!config.enabled && config.extraCompiled.length === 0) return value;
   if (depth > MAX_DEPTH) return DEPTH_MARKER;
   if (value === null || value === undefined) return value;
-  if (typeof value === "string") return redactString(value, config);
+  if (typeof value === "string") {
+    if (underSecretKey && config.enabled && config.enabledPatterns.has("secret_assignment")) {
+      return "[REDACTED:secret]";
+    }
+    return redactString(value, config);
+  }
   if (typeof value === "number" || typeof value === "boolean") return value;
 
   if (Array.isArray(value)) {
-    return value.map((item) => redactValue(item, config, depth + 1));
+    return value.map((item) => redactValue(item, config, depth + 1, underSecretKey));
   }
 
   // Only walk plain objects (prototype is Object.prototype or null).
@@ -559,7 +579,8 @@ export function redactValue(value: unknown, config: RedactionConfig, depth = 0):
     if (proto === Object.prototype || proto === null) {
       const out: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-        out[k] = redactValue(v, config, depth + 1);
+        const childSecret = underSecretKey || isSecretKeyName(k);
+        out[k] = redactValue(v, config, depth + 1, childSecret);
       }
       return out;
     }

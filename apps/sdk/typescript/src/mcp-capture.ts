@@ -76,8 +76,9 @@ export function isMcpCaptureEnabled(): boolean {
  * Validate an MCP `task_id` as an opaque identifier.
  *
  * Rejects non-strings, empty strings, values longer than `MAX_MCP_TASK_ID_LEN`,
- * URLs (any `scheme:` or `://`), path separators, whitespace, and control
- * characters. Returns the validated string or `null` if invalid.
+ * `://`, the 9-entry URL scheme denylist (`http(s)`, `ftp`, `file`, `data`,
+ * `javascript`, `gopher`, `dict`, `ws`, `wss`), path separators, whitespace,
+ * and control characters. Returns the validated string or `null` if invalid.
  */
 export function validateTaskId(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -110,6 +111,15 @@ export function extractMcpTraceparent(meta: unknown): string | null {
   return cleaned;
 }
 
+function sliceUtf8Safe(encoded: Uint8Array, limit: number): Uint8Array {
+  let end = Math.max(0, Math.min(limit, encoded.byteLength));
+  // Back off from UTF-8 continuation bytes so we never split a multi-byte char.
+  while (end > 0 && (encoded[end]! & 0xc0) === 0x80) {
+    end -= 1;
+  }
+  return encoded.slice(0, end);
+}
+
 function truncateUtf8(text: string, maxBytes: number): [string, boolean] {
   const encoded = textEncoder.encode(text);
   if (encoded.byteLength <= maxBytes) {
@@ -117,20 +127,18 @@ function truncateUtf8(text: string, maxBytes: number): [string, boolean] {
   }
   const suffixBytes = textEncoder.encode(TRUNCATED_SUFFIX);
   if (maxBytes <= suffixBytes.byteLength) {
-    return [textDecoder.decode(encoded.slice(0, maxBytes)), true];
+    return [textDecoder.decode(sliceUtf8Safe(encoded, maxBytes)), true];
   }
   const budget = maxBytes - suffixBytes.byteLength;
-  let end = budget;
-  // Back off from UTF-8 continuation bytes so we never split a multi-byte char.
-  while (end > 0 && (encoded[end]! & 0xc0) === 0x80) {
-    end -= 1;
-  }
-  return [textDecoder.decode(encoded.slice(0, end)) + TRUNCATED_SUFFIX, true];
+  return [textDecoder.decode(sliceUtf8Safe(encoded, budget)) + TRUNCATED_SUFFIX, true];
 }
 
 function stableStringify(value: unknown): string {
   const seen = new WeakSet<object>();
   return JSON.stringify(value, (_key, v: unknown) => {
+    if (typeof v === "bigint") {
+      return v.toString();
+    }
     if (v !== null && typeof v === "object") {
       if (seen.has(v)) return "[Circular]";
       seen.add(v);
@@ -144,6 +152,14 @@ function stableStringify(value: unknown): string {
     }
     return v;
   });
+}
+
+function sanitizeTaskField(raw: unknown, config: RedactionConfig, maxLen: number): string | null {
+  if (typeof raw !== "string") return null;
+  const cleaned = redactString(raw.replace(/[\x00-\x1f\x7f]/g, ""), config)
+    .trim()
+    .slice(0, maxLen);
+  return cleaned.length > 0 ? cleaned : null;
 }
 
 function isValidStructuredValue(value: unknown): boolean {
@@ -187,6 +203,17 @@ function pickField(obj: unknown, names: readonly string[]): unknown {
   return undefined;
 }
 
+/** Typed dictionary of validated, redacted `mcp.*` attributes returned by `captureMcpToolResult()`. */
+export interface CapturedMcpAttributes {
+  [MCP_STRUCTURED_CONTENT_ATTR]?: string;
+  [MCP_TASK_ID_ATTR]?: string;
+  [MCP_TASK_STATUS_ATTR]?: string;
+  [MCP_TASK_STATUS_AT_ATTR]?: string;
+  [MCP_TASK_ARGUMENTS_ATTR]?: string;
+  [MCP_TRACEPARENT_ATTR]?: string;
+  [MCP_CAPTURE_TRUNCATED_ATTR]?: boolean;
+}
+
 export interface CaptureMcpOptions {
   /** Optional task invocation arguments (overrides `result.task.arguments`). */
   taskArguments?: unknown;
@@ -202,32 +229,40 @@ export interface CaptureMcpOptions {
  * Capture MCP `structuredContent`, task handle, and `_meta.traceparent`.
  *
  * Returns a flat dict of validated, redacted, size-capped `mcp.*` attributes.
+ * **Audit-only:** captured values and task status are never evidence of
+ * success, verification, or task completion.
  * When the capture flag is off (the default), returns `{}` without inspecting
  * the payload. Never throws.
  */
 export function captureMcpToolResult(
   result: unknown,
   options: CaptureMcpOptions = {},
-): Record<string, unknown> {
+): CapturedMcpAttributes {
   try {
     if (!isMcpCaptureEnabled()) {
       return {};
     }
 
     const effectiveMax =
-      typeof options.maxBytes === "number" && options.maxBytes > 0
+      typeof options.maxBytes === "number" &&
+      Number.isFinite(options.maxBytes) &&
+      options.maxBytes > 0
         ? Math.floor(options.maxBytes)
         : DEFAULT_MAX_MCP_BYTES;
     const config = resolveRedactionConfig(options.redactionConfig);
-    const captured: Record<string, unknown> = {};
+    const captured: CapturedMcpAttributes = {};
     let truncated = false;
 
-    // 1. MCP structuredContent
+    // 1. MCP structuredContent (isolated so a bad field never drops task_id/traceparent)
     const structured = pickField(result, ["structuredContent", "structured_content"]);
     if (structured !== undefined && isValidStructuredValue(structured)) {
-      const [text, wasTrunc] = serializeRedacted(structured, config, effectiveMax);
-      captured[MCP_STRUCTURED_CONTENT_ATTR] = text;
-      truncated = truncated || wasTrunc;
+      try {
+        const [text, wasTrunc] = serializeRedacted(structured, config, effectiveMax);
+        captured[MCP_STRUCTURED_CONTENT_ATTR] = text;
+        truncated = truncated || wasTrunc;
+      } catch {
+        // Skip only this field.
+      }
     }
 
     // 2. Task handle: task_id, status, status_at, arguments
@@ -240,24 +275,37 @@ export function captureMcpToolResult(
     }
 
     const rawStatus = pickField(taskObj, ["status"]) ?? pickField(result, ["status"]);
-    if (taskId !== null && typeof rawStatus === "string" && rawStatus.trim()) {
-      captured[MCP_TASK_STATUS_ATTR] = rawStatus.trim().slice(0, MAX_MCP_STATUS_LEN);
+    if (taskId !== null) {
+      const cleanStatus = sanitizeTaskField(rawStatus, config, MAX_MCP_STATUS_LEN);
+      if (cleanStatus !== null) {
+        captured[MCP_TASK_STATUS_ATTR] = cleanStatus;
+      }
     }
 
     const rawStatusAt =
       pickField(taskObj, ["status_at", "statusAt"]) ?? pickField(result, ["status_at", "statusAt"]);
-    if (taskId !== null && typeof rawStatusAt === "string" && rawStatusAt.trim()) {
-      captured[MCP_TASK_STATUS_AT_ATTR] = rawStatusAt.trim().slice(0, MAX_MCP_STATUS_AT_LEN);
+    if (taskId !== null) {
+      const cleanStatusAt = sanitizeTaskField(rawStatusAt, config, MAX_MCP_STATUS_AT_LEN);
+      if (cleanStatusAt !== null) {
+        captured[MCP_TASK_STATUS_AT_ATTR] = cleanStatusAt;
+      }
     }
 
-    const rawArgs =
-      options.taskArguments ??
-      pickField(taskObj, ["arguments"]) ??
-      pickField(result, ["arguments"]);
+    // Gate payload-derived arguments on a valid task_id unless explicitly supplied by the caller.
+    const explicitArgs = options.taskArguments !== undefined;
+    const rawArgs = explicitArgs
+      ? options.taskArguments
+      : taskId !== null
+        ? (pickField(taskObj, ["arguments"]) ?? pickField(result, ["arguments"]))
+        : undefined;
     if (rawArgs !== undefined && isValidStructuredValue(rawArgs)) {
-      const [text, wasTrunc] = serializeRedacted(rawArgs, config, effectiveMax);
-      captured[MCP_TASK_ARGUMENTS_ATTR] = text;
-      truncated = truncated || wasTrunc;
+      try {
+        const [text, wasTrunc] = serializeRedacted(rawArgs, config, effectiveMax);
+        captured[MCP_TASK_ARGUMENTS_ATTR] = text;
+        truncated = truncated || wasTrunc;
+      } catch {
+        // Skip only this field.
+      }
     }
 
     // 3. W3C traceparent from MCP _meta
