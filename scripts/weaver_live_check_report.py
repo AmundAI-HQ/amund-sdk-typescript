@@ -222,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         data = json.loads(args.input_json.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         print(
             f"error: failed to read Weaver live-check JSON {args.input_json}: {exc}",
             file=sys.stderr,

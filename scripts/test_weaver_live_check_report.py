@@ -229,6 +229,29 @@ def test_main_valid_and_invalid_json() -> None:
         assert stderr.getvalue().strip()
 
 
+def test_main_invalid_utf8_exits_cleanly() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        bad_utf8 = Path(tmp) / "invalid_utf8.json"
+        bad_utf8.write_bytes(b"\xff\xfe\x00\x80")
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            rc = wlr.main(
+                [
+                    str(bad_utf8),
+                    "--weaver-version",
+                    "v0.30.0",
+                    "--semconv-version",
+                    "v1.41.0",
+                ]
+            )
+        assert rc == 1
+        assert stdout.getvalue() == ""
+        err = stderr.getvalue()
+        assert "error:" in err
+        assert "Traceback" not in err
+
+
 if __name__ == "__main__":
     for n, f in sorted(globals().items()):
         if n.startswith("test_"):
