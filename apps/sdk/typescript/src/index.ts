@@ -163,6 +163,7 @@ export type {
   ProcessBaggageOptions,
 } from "./propagation";
 import { setPropagateDefault } from "./propagation";
+import { setCaptureMcpDefault } from "./mcp-capture";
 export {
   DEFAULT_OUTCOME_SOURCE,
   DEFAULT_OUTCOME_TIMEOUT_MS,
@@ -209,6 +210,22 @@ export {
 export type { GetPromptOptions, GetPromptResult, Prompt, PromptNotModified } from "./prompts";
 export { log } from "./log";
 export type { LogOptions, LogSeverity } from "./log";
+export {
+  captureMcpToolResult,
+  extractMcpTraceparent,
+  isMcpCaptureEnabled,
+  validateTaskId,
+  DEFAULT_MAX_MCP_BYTES,
+  MAX_MCP_TASK_ID_LEN,
+  MCP_STRUCTURED_CONTENT_ATTR,
+  MCP_TASK_ID_ATTR,
+  MCP_TASK_STATUS_ATTR,
+  MCP_TASK_STATUS_AT_ATTR,
+  MCP_TASK_ARGUMENTS_ATTR,
+  MCP_TRACEPARENT_ATTR,
+  MCP_CAPTURE_TRUNCATED_ATTR,
+} from "./mcp-capture";
+export type { CaptureMcpOptions } from "./mcp-capture";
 
 export const version = SDK_VERSION;
 
@@ -266,6 +283,13 @@ export interface InitOptions extends HarnessOptions {
    * you set on a call is never replaced. Mirrors Python's `init(propagate_trace_context=...)`.
    */
   propagateTraceContext?: boolean;
+  /**
+   * Opt-in, default `false`. When `true`, captures MCP `structuredContent`,
+   * task handles, and W3C `traceparent` from MCP `_meta` via
+   * `captureMcpToolResult()`. Mirrors Python's
+   * `init(capture_mcp_structured_content=...)`.
+   */
+  captureMcpStructuredContent?: boolean;
 }
 
 /** Single agent-run payload accepted by `track()`. */
@@ -543,6 +567,7 @@ export function init(options: InitOptions = {}): void {
   const candidateKey = resolveApiKey(options.apiKey);
   if (candidateKey && isUnusableKey(candidateKey)) return;
   setPropagateDefault(options.propagateTraceContext);
+  setCaptureMcpDefault(options.captureMcpStructuredContent);
 
   try {
     if (singleton !== null) {
@@ -1061,6 +1086,7 @@ export function _resetForTesting(): void {
   _resetAutoDetectForTesting();
   _resetQuotaStateForTesting();
   setPropagateDefault(undefined);
+  setCaptureMcpDefault(undefined);
   // Reset the transport factory back to the default.
   transportFactory = (opts) => new BatchTransport(opts);
 }

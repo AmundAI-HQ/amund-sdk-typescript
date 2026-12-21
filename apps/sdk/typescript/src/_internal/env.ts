@@ -284,6 +284,14 @@ export function isQueueConsumerEnabled(): boolean {
   return truthy(readSdkEnv("CAPTURE_QUEUE_CONSUMER"));
 }
 
+/**
+ * MCP `structuredContent`, task handle, and `_meta.traceparent` capture
+ * (amund-agile#623 / claims-ledger spec §9). Off by default.
+ */
+export function isMcpStructuredContentEnabled(): boolean {
+  return truthy(readSdkEnv("CAPTURE_MCP_STRUCTURED_CONTENT"));
+}
+
 /** Extra hosts to leave out of HTTP capture (`AMUND_CAPTURE_HTTP_EXCLUDE_HOSTS=a.com,b.com`). */
 export function getHttpExcludeHosts(): string[] {
   const raw = readSdkEnv("CAPTURE_HTTP_EXCLUDE_HOSTS");
