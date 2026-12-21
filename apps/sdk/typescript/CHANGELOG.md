@@ -10,10 +10,19 @@ The TypeScript and Python SDKs version **independently** — they share `0.4.0` 
 their first public release because they reached feature parity there, not
 because they are released in lockstep. Expect the numbers to diverge.
 
-## [Unreleased]
+## [0.13.0]
 
 ### Added
 
+- **Opt-in MCP `structuredContent`, task handle and `traceparent` capture (#30, #33).** Off by
+  default; enable with `AMUND_CAPTURE_MCP_STRUCTURED_CONTENT=1` or
+  `init({ captureMcpStructuredContent: true })`. Manual helper only (no MCP auto-instrumentation
+  yet); captured `structuredContent`, `mcp.task.status` and task results are audit-only and never
+  evidence of success or task completion. Applies always-on edge redaction (including nested
+  containers under secret keys), a 16 KiB UTF-8-safe cap (`mcp.capture.truncated: true`), opaque
+  `taskId` validation, and W3C `traceparent` validation (including `flags`). Exports
+  `captureMcpToolResult`, `extractMcpTraceparent`, `isMcpCaptureEnabled`, `validateTaskId`, the
+  `MCP_*_ATTR` / limit constants, `CaptureMcpOptions`, and `CapturedMcpAttributes`.
 - **`traceId` on the object `run()` and `runTraced()` give you.** Read-only. Save it to send user
   feedback for the run later. Before, you had to read it out of a `traceparent` header.
 - **`continueFromBullMqJob()` and `continueFromSqsMessage()` are exported**, so a worker can join
