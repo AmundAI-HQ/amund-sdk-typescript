@@ -543,7 +543,8 @@ export const DEPTH_MARKER = "[REDACTED:depth]";
 
 /**
  * Recursively redact string leaves inside an arbitrary JSON-like value.
- * Booleans, numbers, nulls, undefined are passed through untouched.
+ * Booleans, nulls, undefined are passed through untouched; numbers and bigints
+ * are passed through except under secret keys (where they are redacted).
  * Recursion is bounded at `MAX_DEPTH` to defend against pathological
  * payloads — anything nested deeper becomes `DEPTH_MARKER` (fail closed, like
  * the server) instead of being passed through unredacted.
@@ -567,7 +568,13 @@ export function redactValue(
     }
     return redactString(value, config);
   }
-  if (typeof value === "number" || typeof value === "boolean") return value;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number" || typeof value === "bigint") {
+    if (underSecretKey && config.enabled && config.enabledPatterns.has("secret_assignment")) {
+      return "[REDACTED:secret]";
+    }
+    return value;
+  }
 
   if (Array.isArray(value)) {
     return value.map((item) => redactValue(item, config, depth + 1, underSecretKey));

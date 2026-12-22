@@ -181,7 +181,7 @@ describe("MCP capture (#623)", () => {
   it("falls back to DEFAULT_MAX_MCP_BYTES for non-finite maxBytes", () => {
     setCaptureMcpDefault(true);
     const oversized = { blob: "x".repeat(DEFAULT_MAX_MCP_BYTES + 100) };
-    for (const badMax of [Infinity, -Infinity, Number.NaN]) {
+    for (const badMax of [Infinity, -Infinity, Number.NaN, 0, -1, 0.5]) {
       const captured = captureMcpToolResult({ structuredContent: oversized }, { maxBytes: badMax });
       const text = captured[MCP_STRUCTURED_CONTENT_ATTR] ?? "";
       expect(captured[MCP_CAPTURE_TRUNCATED_ATTR]).toBe(true);
@@ -287,6 +287,31 @@ describe("MCP capture (#623)", () => {
       api_key: { raw: "[REDACTED:secret]" },
       password: ["[REDACTED:secret]"],
       safe: "hello",
+    });
+  });
+
+  it("redacts numeric and bigint values under secret keys while keeping booleans and nulls", () => {
+    const cfg = buildRedactionConfig();
+    const out = redactValue(
+      {
+        auth_token: 1234, // pragma: allowlist secret
+        client_secret: 987654n, // pragma: allowlist secret
+        password: true, // pragma: allowlist secret
+        api_key: null, // pragma: allowlist secret
+        secret_key: undefined, // pragma: allowlist secret
+        safe_number: 42,
+        safe_bigint: 99n,
+      },
+      cfg,
+    );
+    expect(out).toEqual({
+      auth_token: "[REDACTED:secret]",
+      client_secret: "[REDACTED:secret]",
+      password: true,
+      api_key: null,
+      secret_key: undefined,
+      safe_number: 42,
+      safe_bigint: 99n,
     });
   });
 

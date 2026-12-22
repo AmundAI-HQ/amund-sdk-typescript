@@ -76,7 +76,7 @@ export function isMcpCaptureEnabled(): boolean {
  * Validate an MCP `task_id` as an opaque identifier.
  *
  * Rejects non-strings, empty strings, values longer than `MAX_MCP_TASK_ID_LEN`,
- * `://`, the 9-entry URL scheme denylist (`http(s)`, `ftp`, `file`, `data`,
+ * `://`, the 10-entry URL scheme denylist (`http(s)`, `ftp`, `file`, `data`,
  * `javascript`, `gopher`, `dict`, `ws`, `wss`), path separators, whitespace,
  * and control characters. Returns the validated string or `null` if invalid.
  */
@@ -256,7 +256,7 @@ export function captureMcpToolResult(
     const effectiveMax =
       typeof options.maxBytes === "number" &&
       Number.isFinite(options.maxBytes) &&
-      options.maxBytes > 0
+      options.maxBytes >= 1
         ? Math.floor(options.maxBytes)
         : DEFAULT_MAX_MCP_BYTES;
     const config = resolveRedactionConfig(options.redactionConfig);
