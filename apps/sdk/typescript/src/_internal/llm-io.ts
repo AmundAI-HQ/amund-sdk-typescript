@@ -12,6 +12,7 @@
  */
 
 import { contentToText, getContent, getRole } from "../_agent-sdk-common/context-decomposer";
+import { stripInlineMedia } from "./media";
 
 /** Bytes of text kept per field. Matches Python's `_CONTENT_BYTE_CAP`. */
 export const CONTENT_BYTE_CAP = 4096;
@@ -38,10 +39,9 @@ export interface CapturedInput {
 
 /**
  * Build a truncated, JSON-safe `input_data` from a chat-completions-shaped
- * request. String content is truncated; block-form content (tool_use,
- * tool_result, image parts) passes through as-is — per-block truncation
- * would mean reconstructing each provider's content-block schema exactly,
- * which is not worth it for a display field.
+ * request. String content is truncated; block-form content has inline binary
+ * media parts replaced with OTel GenAI blob stubs via `stripInlineMedia`
+ * (amund-agile#645).
  *
  * Returns `undefined` when there is nothing worth showing, so callers can
  * assign unconditionally without writing empty objects onto the wire.
@@ -57,7 +57,10 @@ export function captureInputMessages(
     .filter((m): m is Record<string, unknown> => typeof m === "object" && m !== null)
     .map((m) => ({
       role: m.role,
-      content: typeof m.content === "string" ? truncateText(m.content, maxBytes) : m.content,
+      content:
+        typeof m.content === "string"
+          ? truncateText(m.content, maxBytes)
+          : stripInlineMedia(m.content),
     }));
   if (safeMessages.length === 0) return undefined;
 
