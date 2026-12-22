@@ -70,6 +70,7 @@ import { adoptFrameworkRoot, adoptThreadId, startSpan, withParentSpan } from "..
 import { isLegacyIdentity } from "../_internal/agent-name";
 import { decomposeOpenAiMessages } from "../_agent-sdk-common/context-decomposer";
 import { captureLangChainMessages, extractLangChainResponseId } from "../_internal/llm-io";
+import { stripInlineMedia } from "../_internal/media";
 import type {
   BaseMessageLike,
   CallbackHandlerSurface,
@@ -437,7 +438,7 @@ export class AmundCallbackHandler implements CallbackHandlerSurface {
       startSpan({ name, type: isChain ? "custom" : type, metadata }),
     );
     if (handle === null) return null;
-    const wrapped = coerceStateValue(inputData);
+    const wrapped = coerceStateValue(stripInlineMedia(inputData));
     if (wrapped !== undefined) handle.span.input_data = wrapped;
     this.spanStack.set(runId, handle);
     return handle;
@@ -448,7 +449,7 @@ export class AmundCallbackHandler implements CallbackHandlerSurface {
     if (handle === undefined) return;
     this.spanStack.delete(runId);
     if (outputData !== undefined) {
-      const wrapped = coerceStateValue(outputData);
+      const wrapped = coerceStateValue(stripInlineMedia(outputData));
       if (wrapped !== undefined) handle.span.output_data = wrapped;
     }
     if (error !== undefined) {
