@@ -174,6 +174,13 @@ function isDataPayload(val: unknown): val is string | Uint8Array {
   return typeof val === "string" || val instanceof Uint8Array;
 }
 
+function isHttpUrl(val: unknown): boolean {
+  if (val instanceof URL) return true;
+  if (typeof val !== "string") return false;
+  const lower = val.trim().toLowerCase();
+  return lower.startsWith("http://") || lower.startsWith("https://");
+}
+
 function tryStubObject(part: Record<string, unknown>): BlobStub | null {
   const partType = part.type;
 
@@ -247,7 +254,6 @@ function tryStubObject(part: Record<string, unknown>): BlobStub | null {
         fallbackModality: "document",
       });
     }
-    return null;
   }
 
   // OpenAI Responses API: { type: "input_image", image_url: "data:..." }
@@ -295,7 +301,60 @@ function tryStubObject(part: Record<string, unknown>): BlobStub | null {
         });
       }
     }
-    return null;
+  }
+
+  // LangChain standard (source_type="base64") and v1 ("base64" key) blocks
+  if (partType === "image" || partType === "audio" || partType === "video" || partType === "file") {
+    const fallbackMod: MediaModality = partType === "file" ? "document" : partType;
+    const mime =
+      typeof part.mime_type === "string"
+        ? part.mime_type
+        : typeof part.mimeType === "string"
+          ? part.mimeType
+          : typeof part.mediaType === "string"
+            ? part.mediaType
+            : undefined;
+    if (part.source_type === "base64" && isDataPayload(part.data)) {
+      return makeBlobStub(mime, part.data, { fallbackModality: fallbackMod });
+    }
+    if (isDataPayload(part.base64)) {
+      return makeBlobStub(mime, part.base64, { fallbackModality: fallbackMod });
+    }
+  }
+
+  // Vercel AI SDK image part: { type: "image", image: <base64|Uint8Array>, mediaType? }
+  if (partType === "image" && "image" in part) {
+    const imgVal = part.image;
+    if (isDataPayload(imgVal) && !isHttpUrl(imgVal)) {
+      let mime =
+        typeof part.mediaType === "string"
+          ? part.mediaType
+          : typeof part.mimeType === "string"
+            ? part.mimeType
+            : typeof part.mime_type === "string"
+              ? part.mime_type
+              : undefined;
+      if (mime === undefined && !(typeof imgVal === "string" && imgVal.startsWith("data:"))) {
+        mime = "image/octet-stream";
+      }
+      return makeBlobStub(mime, imgVal, { fallbackModality: "image" });
+    }
+  }
+
+  // Vercel AI SDK file part: { type: "file", data: <base64|Uint8Array>, mediaType?, filename? }
+  if (partType === "file" && "data" in part && !("source_type" in part)) {
+    const dataVal = part.data;
+    if (isDataPayload(dataVal) && !isHttpUrl(dataVal)) {
+      const mime =
+        typeof part.mediaType === "string"
+          ? part.mediaType
+          : typeof part.mimeType === "string"
+            ? part.mimeType
+            : typeof part.mime_type === "string"
+              ? part.mime_type
+              : mimeFromFilename(part.filename);
+      return makeBlobStub(mime, dataVal, { fallbackModality: "document" });
+    }
   }
 
   // Gemini: { inline_data: { mime_type, data } } or { inlineData: { mimeType, data } }

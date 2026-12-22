@@ -230,6 +230,96 @@ describe("media inline stubbing (amund-agile#645)", () => {
     expect(parts[1]?.["amund.bytes"]).toBe(1_048_576);
   });
 
+  it("stubs Vercel AI SDK image/file parts and LangChain standard/v1 blocks while keeping URLs", () => {
+    const captured = captureInputMessages([
+      {
+        role: "user",
+        content: [
+          { type: "image", image: b64OfBytes(300), mediaType: "image/jpeg" },
+          { type: "image", image: new Uint8Array(128), mediaType: "image/png" },
+          { type: "image", image: "https://example.com/v.jpg" },
+          { type: "image", image: new URL("https://example.com/url-obj.jpg") },
+          {
+            type: "file",
+            data: b64OfBytes(700),
+            mediaType: "application/pdf",
+            filename: "doc.pdf",
+          },
+          {
+            type: "file",
+            data: "https://example.com/doc.pdf",
+            mediaType: "application/pdf",
+          },
+          {
+            type: "image",
+            source_type: "base64",
+            data: b64OfBytes(220),
+            mime_type: "image/png",
+          },
+          {
+            type: "image",
+            source_type: "url",
+            url: "https://example.com/lc.png",
+          },
+          {
+            type: "audio",
+            base64: b64OfBytes(440),
+            mime_type: "audio/wav",
+          },
+        ],
+      },
+    ]);
+
+    const parts = captured?.messages[0]?.content as unknown[];
+    expect(parts[0]).toEqual({
+      type: "blob",
+      modality: "image",
+      mime_type: "image/jpeg",
+      "amund.bytes": 300,
+      "amund.stripped": true,
+    });
+    expect(parts[1]).toEqual({
+      type: "blob",
+      modality: "image",
+      mime_type: "image/png",
+      "amund.bytes": 128,
+      "amund.stripped": true,
+    });
+    expect(parts[2]).toEqual({ type: "image", image: "https://example.com/v.jpg" });
+    expect((parts[3] as { image: URL }).image).toBeInstanceOf(URL);
+    expect(parts[4]).toEqual({
+      type: "blob",
+      modality: "document",
+      mime_type: "application/pdf",
+      "amund.bytes": 700,
+      "amund.stripped": true,
+    });
+    expect(parts[5]).toEqual({
+      type: "file",
+      data: "https://example.com/doc.pdf",
+      mediaType: "application/pdf",
+    });
+    expect(parts[6]).toEqual({
+      type: "blob",
+      modality: "image",
+      mime_type: "image/png",
+      "amund.bytes": 220,
+      "amund.stripped": true,
+    });
+    expect(parts[7]).toEqual({
+      type: "image",
+      source_type: "url",
+      url: "https://example.com/lc.png",
+    });
+    expect(parts[8]).toEqual({
+      type: "blob",
+      modality: "audio",
+      mime_type: "audio/wav",
+      "amund.bytes": 440,
+      "amund.stripped": true,
+    });
+  });
+
   it("is idempotent on existing stubs and leaves plain text unchanged", () => {
     const stub = {
       type: "blob",
