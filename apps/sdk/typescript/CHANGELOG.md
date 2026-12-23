@@ -18,6 +18,9 @@ because they are released in lockstep. Expect the numbers to diverge.
   results used to be stored as `"[object Object]"`. A `ToolMessage` is now stored as the content the
   model sees, plus `"status": "error"` when the message is an error. Plain objects and arrays stay
   structured; class instances and values JSON cannot hold are still stored as text.
+- **LangChain and LangGraph: tool spans carry the tool's own name** (amund-agile#649). Tools made with
+  `tool()` were recorded as `DynamicStructuredTool` (LangChain) or `unknown` (LangGraph).
+- **Vercel AI: a shortened tool payload is flagged** with `"_truncated": true` (amund-agile#649).
 
 ## [0.13.1] — 2026-12-23
 

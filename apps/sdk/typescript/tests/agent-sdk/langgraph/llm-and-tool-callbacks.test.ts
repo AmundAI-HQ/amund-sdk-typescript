@@ -284,6 +284,16 @@ describe("createLlmAndToolHandlers — tool spans", () => {
     expect(spans[0]!.metadata?.success).toBe(false);
   });
 
+  it("uses runName, where @langchain/core passes the tool's own name", async () => {
+    const h = createLlmAndToolHandlers(freshState());
+    const spans = await captureSpans(async () => {
+      const cls = { id: ["langchain", "tools", "DynamicStructuredTool"] };
+      await h.handleToolStart?.(cls, "{}", "tool-4", undefined, [], {}, "lookup_order");
+      await h.handleToolEnd?.("done", "tool-4");
+    });
+    expect(spans[0]!.name).toBe("langgraph-js.tool.lookup_order");
+  });
+
   it("falls back to 'unknown' when tool.name is missing", async () => {
     const state = freshState();
     const h = createLlmAndToolHandlers(state);

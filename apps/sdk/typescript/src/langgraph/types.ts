@@ -88,6 +88,9 @@ export interface CallbackHandlerSurface {
     input: string,
     runId: string,
     parentRunId?: string,
+    tags?: string[],
+    metadata?: Record<string, unknown>,
+    runName?: string,
   ): void | Promise<void>;
   handleToolEnd?(output: string, runId: string, parentRunId?: string): void | Promise<void>;
   handleToolError?(err: unknown, runId: string, parentRunId?: string): void | Promise<void>;
