@@ -12,8 +12,23 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-12-23
+
 ### Added
 
+- **Inline images, audio and files are replaced by a small placeholder before sending.** Base64 parts in
+  OpenAI, Anthropic, Vercel AI SDK, LangChain and OpenAI Agents inputs become
+  `{"type": "blob", "modality", "mime_type", "amund.bytes", "amund.stripped": true}`. No content and no
+  hash leave your app. Before, one large screenshot could push a batch over the size limit and every
+  trace in it was lost.
+- **`deliveryStats()`** returns what the SDK has sent, dropped, queued and in flight, and the last
+  export error. **`flush()` now resolves to `true`** when everything was sent before the timeout,
+  `false` otherwise. It still never rejects.
+- **`release`** in `init()` and `run()` options: an alias of `agentVersion`. Passing both with different
+  values throws before anything is sent.
+- **MCP tool results, behind a flag.** With `AMUND_CAPTURE_MCP_STRUCTURED_CONTENT=true`, MCP
+  `structuredContent`, task handles and the `traceparent` in `_meta` are captured and redacted. Off by
+  default.
 - **`traceId` on the object `run()` and `runTraced()` give you.** Read-only. Save it to send user
   feedback for the run later. Before, you had to read it out of a `traceparent` header.
 - **`continueFromBullMqJob()` and `continueFromSqsMessage()` are exported**, so a worker can join
@@ -27,6 +42,9 @@ because they are released in lockstep. Expect the numbers to diverge.
   `init()` threw, and with such a key in `AMUND_API_KEY` so did every `run()`. The SDK now logs one
   warning, without the key, and stays off. Spaces and line breaks around a key passed to `init()`
   are ignored, as they already were for `AMUND_API_KEY`.
+- **Redaction keeps JSON valid.** Redacting a secret inside a JSON string no longer breaks the JSON
+  around it, and secrets in escaped JSON are now redacted.
+- **Times such as `14:05:09` are no longer redacted as IPv6 addresses.**
 
 ## [0.12.0] — 2026-12-19
 
