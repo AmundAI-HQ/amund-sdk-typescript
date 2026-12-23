@@ -396,4 +396,22 @@ describe("output-side media stubbing (amund-agile#645)", () => {
     const once = stripInlineMedia({ audio: { data: B64, transcript: "t" } });
     expect(stripInlineMediaWithCount(once)).toEqual({ value: once, stripped: 0 });
   });
+
+  it("strips sibling media in a stubbed item and accepts loose base64", () => {
+    const item = {
+      type: "image_generation_call",
+      result: B64,
+      extra: { type: "input_audio", input_audio: { data: B64, format: "wav" } },
+      b64_json: B64,
+    };
+    const res = stripInlineMediaWithCount(item);
+    expect(res.stripped).toBe(3);
+    expect(JSON.stringify(res.value)).not.toContain(B64.slice(0, 40));
+    const raw = Buffer.alloc(3000, 0xfb).toString("base64url");
+    const wrapped = raw.replace(/(.{76})/g, "$1\n ");
+    for (const data of [raw, wrapped, `data:audio/wav;base64,${B64}`]) {
+      const r = stripInlineMediaWithCount({ data, transcript: "t" });
+      expect(r.stripped).toBe(1);
+    }
+  });
 });
