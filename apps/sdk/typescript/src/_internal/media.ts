@@ -181,7 +181,66 @@ function isHttpUrl(val: unknown): boolean {
   return lower.startsWith("http://") || lower.startsWith("https://");
 }
 
-function tryStubObject(part: Record<string, unknown>): BlobStub | null {
+const BASE64_RE = /^[A-Za-z0-9+/_-]+={0,2}$/;
+
+/** Raw bytes, or a string that decodes as base64 (never text such as a transcript). */
+function isInlinePayload(val: unknown): val is string | Uint8Array {
+  if (val instanceof Uint8Array) return true;
+  if (typeof val !== "string" || val.length < 16 || isHttpUrl(val)) return false;
+  const compact = val.replace(/[\r\n]/g, "");
+  return compact.length % 4 === 0 && BASE64_RE.test(compact);
+}
+
+function imageMime(format: unknown): string {
+  if (typeof format === "string" && format.trim().length > 0) {
+    const key = format.trim().toLowerCase();
+    if (key.includes("/")) return key;
+    return `image/${key === "jpg" ? "jpeg" : key}`;
+  }
+  return "image/png";
+}
+
+/**
+ * Model outputs that carry media bytes beside useful fields (transcript, id, prompt): OpenAI
+ * assistant audio, Responses image generation and audio output parts, Images API b64_json.
+ * Only the bytes field becomes a stub; the rest of the item is kept.
+ */
+function tryStubOutput(part: Record<string, unknown>): Record<string, unknown> | null {
+  const partType = part.type;
+  if (isInlinePayload(part.data) && ("transcript" in part || "expires_at" in part)) {
+    return {
+      ...part,
+      data: makeBlobStub("audio/octet-stream", part.data, { fallbackModality: "audio" }),
+    };
+  }
+  if (partType === "image_generation_call" && isInlinePayload(part.result)) {
+    return {
+      ...part,
+      result: makeBlobStub(imageMime(part.output_format), part.result, {
+        fallbackModality: "image",
+      }),
+    };
+  }
+  if ((partType === "output_audio" || partType === "audio") && isInlinePayload(part.data)) {
+    return {
+      ...part,
+      data: makeBlobStub(audioMime(part.format), part.data, { fallbackModality: "audio" }),
+    };
+  }
+  if (isInlinePayload(part.b64_json)) {
+    return {
+      ...part,
+      b64_json: makeBlobStub(imageMime(part.output_format), part.b64_json, {
+        fallbackModality: "image",
+      }),
+    };
+  }
+  return null;
+}
+
+function tryStubObject(part: Record<string, unknown>): BlobStub | Record<string, unknown> | null {
+  const output = tryStubOutput(part);
+  if (output !== null) return output;
   const partType = part.type;
 
   // Already a stripped blob stub — leave untouched (idempotent).
