@@ -187,8 +187,10 @@ const BASE64_RE = /^[A-Za-z0-9+/_-]+={0,2}$/;
 function isInlinePayload(val: unknown): val is string | Uint8Array {
   if (val instanceof Uint8Array) return true;
   if (typeof val !== "string" || val.length < 16 || isHttpUrl(val)) return false;
-  const compact = val.replace(/[\r\n]/g, "");
-  return compact.length % 4 === 0 && BASE64_RE.test(compact);
+  if (parseDataUri(val) !== null) return true;
+  // Fail closed: accept whitespace, URL-safe alphabet and missing padding.
+  const compact = val.replace(/\s+/g, "");
+  return compact.length % 4 !== 1 && BASE64_RE.test(compact);
 }
 
 function imageMime(format: unknown): string {
@@ -238,9 +240,7 @@ function tryStubOutput(part: Record<string, unknown>): Record<string, unknown> |
   return null;
 }
 
-function tryStubObject(part: Record<string, unknown>): BlobStub | Record<string, unknown> | null {
-  const output = tryStubOutput(part);
-  if (output !== null) return output;
+function tryStubObject(part: Record<string, unknown>): BlobStub | null {
   const partType = part.type;
 
   // Already a stripped blob stub — leave untouched (idempotent).
@@ -474,6 +474,12 @@ export function stripInlineMediaWithCount(
   }
 
   const obj = value as Record<string, unknown>;
+  const output = tryStubOutput(obj);
+  if (output !== null) {
+    // Kept fields may hold more media (a second bytes field): scan them too.
+    const rest = stripInlineMediaWithCount(output, maxDepth - 1);
+    return { value: rest.value, stripped: rest.stripped + 1 };
+  }
   const stub = tryStubObject(obj);
   if (stub !== null) {
     return { value: stub, stripped: 1 };
