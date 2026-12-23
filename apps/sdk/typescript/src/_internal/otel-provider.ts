@@ -109,7 +109,7 @@ import { AsyncHooksContextManager } from "@opentelemetry/context-async-hooks";
 
 import { readEnvServiceName } from "./agent-name";
 import { assignPromptRefsToSpans, safeEntries, warnPromptSpanShared } from "./attribution";
-import { redactString, type RedactionConfig } from "./redaction";
+import { redactForCut, redactJsonText, redactString, type RedactionConfig } from "./redaction";
 import { SDK_VERSION } from "./transport";
 import { otelSpanIdFor } from "./span-ids";
 
@@ -257,8 +257,9 @@ export function withOtelSpanContext<T>(traceIdHex: string, spanIdHex: string, fn
  */
 export function capBytes(value: string, maxBytes: number): string {
   if (maxBytes <= 0) return value;
-  const encoded = Buffer.from(value, "utf-8");
+  let encoded = Buffer.from(value, "utf-8");
   if (encoded.length <= maxBytes) return value;
+  encoded = Buffer.from(redactForCut(value, maxBytes), "utf-8");
   const markerBytes = Buffer.byteLength(TRUNCATION_MARKER, "utf-8");
   const budget = Math.max(maxBytes - markerBytes, 0);
   let truncated = encoded.subarray(0, budget);
@@ -342,7 +343,7 @@ export function ratioSample(traceIdHex: string, rate: number): boolean {
 /* ------------------------------------------------------------------------ */
 
 function redactAttrValue(value: unknown, config: RedactionConfig): unknown {
-  if (typeof value === "string") return redactString(value, config);
+  if (typeof value === "string") return redactJsonText(value, config);
   if (Array.isArray(value)) {
     return value.map((v) => (typeof v === "string" ? redactString(v, config) : v));
   }

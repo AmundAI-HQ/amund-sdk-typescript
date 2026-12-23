@@ -31,6 +31,7 @@
  * segmentation contract.
  */
 
+import { redactForCut } from "../_internal/redaction";
 import { absorbErrorsAsync, absorbErrorsSync } from "../_internal/errors";
 import { calculateCost } from "../_internal/pricing";
 import type { ContextSegment, SpanData } from "../_internal/spans";
@@ -1253,10 +1254,11 @@ function truncateToBytes(text: string, maxBytes: number): { text: string; trunca
   // Fast path: cheap upper bound. 1 char ≤ 4 bytes UTF-8.
   if (text.length <= maxBytes / 4) return { text, truncated: false };
   // Build the encoded bytes once.
-  const bytes = utf8Encode(text);
+  let bytes = utf8Encode(text);
   if (bytes.length <= maxBytes) return { text, truncated: false };
+  bytes = utf8Encode(redactForCut(text, maxBytes));
   // Find the largest character boundary <= maxBytes.
-  let cut = maxBytes;
+  let cut = Math.min(maxBytes, bytes.length);
   // Don't split a multi-byte sequence: walk back until we're at a
   // codepoint boundary (a byte where the top two bits aren't `10`).
   while (cut > 0 && (bytes[cut]! & 0xc0) === 0x80) {

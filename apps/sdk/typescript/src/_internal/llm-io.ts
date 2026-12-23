@@ -11,6 +11,7 @@
  * produce the same shape for the same call.
  */
 
+import { redactForCut } from "./redaction";
 import { contentToText, getContent, getRole } from "../_agent-sdk-common/context-decomposer";
 import { stripInlineMedia } from "./media";
 
@@ -24,8 +25,9 @@ export const CONTENT_BYTE_CAP = 4096;
 export function truncateText(text: string, maxBytes: number = CONTENT_BYTE_CAP): string {
   if (typeof text !== "string" || text.length === 0) return text;
   const encoder = new TextEncoder();
-  const bytes = encoder.encode(text);
+  let bytes = encoder.encode(text);
   if (bytes.length <= maxBytes) return text;
+  bytes = encoder.encode(redactForCut(text, maxBytes));
   // `fatal: false` replaces a trailing partial code point with U+FFFD
   // rather than throwing; drop it so the value stays clean.
   const sliced = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, maxBytes));

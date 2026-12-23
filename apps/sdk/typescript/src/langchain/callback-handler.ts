@@ -63,6 +63,7 @@
  * wrapping on every callback.
  */
 
+import { redactForCut } from "../_internal/redaction";
 import { absorbErrorsSync } from "../_internal/errors";
 import { buildDocuments } from "../_internal/retrieval-documents";
 import type { SpanHandle } from "../_internal/tracing";
@@ -202,13 +203,14 @@ export function coerceStateValue(data: unknown): Record<string, unknown> | undef
     return {
       _truncated: true,
       _reason: "unserializable",
-      value: String(coerced).slice(0, 1024),
+      value: redactForCut(String(coerced), 1024).slice(0, 1024),
     };
   }
 
   const byteLen = utf8ByteLength(encoded);
   if (byteLen > MAX_STATE_PAYLOAD_BYTES) {
-    const preview = encoded.slice(0, Math.floor(MAX_STATE_PAYLOAD_BYTES / 2));
+    const keep = Math.floor(MAX_STATE_PAYLOAD_BYTES / 2);
+    const preview = redactForCut(encoded, keep).slice(0, keep);
     return {
       _truncated: true,
       _reason: "payload_too_large",
@@ -899,7 +901,7 @@ const _handleRetrieverEnd = absorbErrorsSync(
     // (max 10) plus the legacy 200-char content_preview.
     const docsOut = buildDocuments(documents).map((d) => ({
       ...d,
-      content_preview: d.content.slice(0, 200),
+      content_preview: redactForCut(d.content, 200).slice(0, 200),
     }));
     self._closeSpan(runId, {
       docs_count: documents?.length ?? 0,

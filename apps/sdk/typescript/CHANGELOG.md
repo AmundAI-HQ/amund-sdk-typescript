@@ -12,6 +12,11 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+### Security
+
+- Redaction runs before a long value is shortened, covers more key formats, and
+  covers objects and lists under a secret-named key.
+
 ### Fixed
 
 - **LangChain tool results are recorded as data, not `String(output)`** (amund-agile#630). Object

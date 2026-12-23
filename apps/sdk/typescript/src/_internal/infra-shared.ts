@@ -5,6 +5,7 @@
  * stubbed out of the browser build.
  */
 
+import { redactForCut } from "./redaction";
 import {
   context as otelContext,
   trace as traceApi,
@@ -140,7 +141,11 @@ export function safeStatement(sql: unknown): string | undefined {
   }
   if (!text) return undefined;
   if (text.length > MAX_STATEMENT_CHARS) {
-    return text.slice(0, MAX_STATEMENT_CHARS) + " " + TRUNCATION_MARKER;
+    return (
+      redactForCut(text, MAX_STATEMENT_CHARS).slice(0, MAX_STATEMENT_CHARS) +
+      " " +
+      TRUNCATION_MARKER
+    );
   }
   return text;
 }

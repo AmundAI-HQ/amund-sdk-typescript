@@ -181,7 +181,22 @@ const PATTERNS: Record<string, RegExp> = {
       "|ghr_[A-Za-z0-9]{36}" +
       "|xox[bopsa]-[0-9A-Za-z\\-]{10,}" +
       "|(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|ASCA)[0-9A-Z]{16}" +
-      ")\\b",
+      ")\\b" +
+      // Google, GitLab, npm, Hugging Face. A lookahead, not `\\b`: these may
+      // end in "-".
+      "|\\b(?:AIza[0-9A-Za-z_-]{35}|glpat-[0-9A-Za-z_-]{20,}|" +
+      "npm_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{30,})(?![0-9A-Za-z_-])" +
+      "|https://hooks\\.slack\\.com/(?:services|workflows|triggers)/[A-Za-z0-9/_-]{20,}" +
+      // Signed URLs (AWS, Google Cloud, Azure).
+      "|\\b(?:X-Amz-Signature|X-Amz-Security-Token|X-Goog-Signature)=[^&\\s\"'<>\\\\]+" +
+      "|[?&]sig=[A-Za-z0-9%/+=_-]{20,}" +
+      // A bare bearer token; a JWT keeps its own tag below.
+      "|\\b[Bb]earer\\s+(?!eyJ)(?=[A-Za-z0-9._~+/-]*\\d)[A-Za-z0-9._~+/-]{20,}=*" +
+      "|-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----(?:[^-]|-(?!----)){0,8000}" +
+      "(?:-----END [A-Z ]{0,30}PRIVATE KEY-----)?" +
+      // user:password@ in a URL.
+      "|\\b[A-Za-z][A-Za-z0-9+.-]{1,20}://[^\\s:/@\"'\\\\]{0,128}:" +
+      "[^\\s@/\"'\\\\]{1,256}@",
     "g",
   ),
   jwt: new RegExp(
@@ -594,4 +609,63 @@ export function redactValue(
   }
 
   return value;
+}
+
+/* ------------------------------------------------------------------------ */
+/*  JSON text                                                                */
+/* ------------------------------------------------------------------------ */
+
+const SECRET_CONTAINER_RE = new RegExp(`(?:${SECRET_ASSIGNMENT_KEYS})"\\s*:\\s*[\\[{]`, "i");
+
+/**
+ * Redact a string that may be serialized JSON. When a key such as
+ * `credentials` holds an object or list, matching the key in the text would
+ * replace only the opening brace, so the payload is parsed and walked. Only
+ * then, because parsing rounds integers above 2^53.
+ */
+export function redactJsonText(value: string, config: RedactionConfig): string {
+  if (/^[[{]/.test(value) && SECRET_CONTAINER_RE.test(value)) {
+    try {
+      const walked = JSON.stringify(redactValue(JSON.parse(value), config));
+      const enabledPatterns = new Set(config.enabledPatterns);
+      enabledPatterns.delete("secret_assignment");
+      return redactString(walked, { ...config, enabledPatterns });
+    } catch {
+      // Shortened or not JSON: fall through to the text patterns.
+    }
+  }
+  return redactString(value, config);
+}
+
+/* ------------------------------------------------------------------------ */
+/*  Redact before shortening                                                 */
+/* ------------------------------------------------------------------------ */
+
+/** Longest secret that is still recognised when it starts just before a cut. */
+const CUT_SLACK = 4096;
+
+let cutConfig: RedactionConfig | null = null;
+
+/** Pushed by `setRedactionConfig`, so this module needs no import of tracing. */
+export function setCutRedactionConfig(config: RedactionConfig): void {
+  cutConfig = config;
+}
+
+/**
+ * Redact text that is about to be shortened to `limit`.
+ *
+ * The exporter redacts what is sent, but by then a secret split by the cut no
+ * longer matches its pattern. Call this only when shortening, right before the
+ * slice: it looks at the kept part plus `CUT_SLACK` characters, so a huge
+ * payload costs no more than a small one.
+ */
+export function redactForCut(text: string, limit: number): string {
+  cutConfig ??= buildRedactionConfig();
+  if (!cutConfig.enabled && cutConfig.extraCompiled.length === 0) return text;
+  const window = text.slice(0, limit + CUT_SLACK);
+  const out = redactString(window, cutConfig);
+  if (window.length === text.length) return out;
+  // The window's own tail may hold half a secret. Redaction can shift it left,
+  // so drop it rather than rely on the caller's limit.
+  return out.slice(0, Math.max(out.length - CUT_SLACK, 0));
 }
