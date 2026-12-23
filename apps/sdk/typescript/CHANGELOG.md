@@ -12,6 +12,13 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+### Fixed
+
+- **LangChain tool results are recorded as data, not `String(output)`** (amund-agile#630). Object
+  results used to be stored as `"[object Object]"`. A `ToolMessage` is now stored as the content the
+  model sees, plus `"status": "error"` when the message is an error. Plain objects and arrays stay
+  structured; class instances and values JSON cannot hold are still stored as text.
+
 ## [0.13.1] — 2026-12-23
 
 ### Fixed
