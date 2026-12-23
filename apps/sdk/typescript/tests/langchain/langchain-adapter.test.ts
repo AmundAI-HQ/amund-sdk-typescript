@@ -252,6 +252,42 @@ describe("AmundCallbackHandler — tool spans", () => {
     expect(s.output_data).toEqual({ output: "4" });
     expect(s.status).toBe("completed");
   });
+
+  // amund-agile#630: results are recorded as data, not `String(output)`.
+  const recordOutput = (output: unknown): unknown => {
+    const handler = new AmundCallbackHandler({ agentName: "test-agent" });
+    const runId = newRunId();
+    runSync({ agentName: "test-agent" }, () => {
+      handler.handleToolStart(toolSerialized("t"), "in", runId);
+      handler.handleToolEnd(output, runId);
+    });
+    return lastSpans().find((s) => s.type === "tool")!.output_data;
+  };
+
+  it("records a ToolMessage's content, and its status only when it is an error", () => {
+    const msg = { type: "tool", content: '{"status":"declined"}', tool_call_id: "call_1" };
+    expect(recordOutput(msg)).toEqual({ output: '{"status":"declined"}' });
+    expect(recordOutput({ ...msg, status: "error" })).toEqual({
+      output: '{"status":"declined"}',
+      status: "error",
+    });
+  });
+
+  it("records plain results as a snapshot and keeps the text form of anything else", () => {
+    const rows = [1, 2];
+    const out = recordOutput({ rows });
+    rows.push(3);
+    expect(out).toEqual({ output: { rows: [1, 2] } });
+    class Conn {
+      hidden = "not shown by String()";
+    }
+    expect(recordOutput(new Conn())).toEqual({ output: "[object Object]" });
+    expect(recordOutput({ conn: new Conn() })).toEqual({ output: { conn: "[object Object]" } });
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(recordOutput(cyclic)).toEqual({ output: "[object Object]" });
+    expect(recordOutput(undefined)).toEqual({ output: "undefined" });
+  });
 });
 
 /* ------------------------------------------------------------------------ */

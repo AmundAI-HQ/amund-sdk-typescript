@@ -809,9 +809,46 @@ const _handleToolStart = absorbErrorsSync(
   runId: string,
 ) => void;
 
+/**
+ * Snapshot a tool result as JSON data. Class instances without a `toJSON` keep their
+ * text form: dumping them could send fields (such as credentials) the text hides.
+ */
+function toolPayload(value: unknown): unknown {
+  if (value === null || typeof value !== "object") {
+    return typeof value === "number" || typeof value === "boolean" || value === null
+      ? value
+      : String(value);
+  }
+  if (!Array.isArray(value) && !isPlainObject(value)) return String(value);
+  try {
+    return JSON.parse(
+      JSON.stringify(value, (_key, v: unknown) =>
+        v === null || typeof v !== "object" || Array.isArray(v) || isPlainObject(v) ? v : String(v),
+      ),
+    ) as unknown;
+  } catch {
+    return String(value);
+  }
+}
+
+/**
+ * Span `output_data` for a tool result. For a `ToolMessage` that is its `content` (what the
+ * model sees), plus `status` when the message is an error. Mirrors Python's `_tool_result`.
+ */
+function toolResult(output: unknown): Record<string, unknown> {
+  const msg = output as { tool_call_id?: unknown; content?: unknown; status?: unknown } | null;
+  if (typeof msg !== "object" || msg === null || typeof msg.tool_call_id !== "string") {
+    return { output: toolPayload(output) };
+  }
+  if (msg.content === undefined) return { output: toolPayload(output) };
+  const result: Record<string, unknown> = { output: toolPayload(msg.content) };
+  if (msg.status === "error") result.status = "error";
+  return result;
+}
+
 const _handleToolEnd = absorbErrorsSync(
   (self: AmundCallbackHandler, output: unknown, runId: string): void => {
-    self._closeSpan(runId, { output: String(output) });
+    self._closeSpan(runId, toolResult(output));
   },
   { fingerprint: "amund.langchain.handleToolEnd" },
 ) as (self: AmundCallbackHandler, output: unknown, runId: string) => void;
