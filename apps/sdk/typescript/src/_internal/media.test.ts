@@ -334,3 +334,66 @@ describe("media inline stubbing (amund-agile#645)", () => {
     expect(stripInlineMedia("hello world")).toBe("hello world");
   });
 });
+
+describe("output-side media stubbing (amund-agile#645)", () => {
+  const B64 = Buffer.alloc(3000, 0x41).toString("base64");
+  const stub = (modality: string, mime: string) => ({
+    type: "blob",
+    modality,
+    mime_type: mime,
+    "amund.bytes": 3000,
+    "amund.stripped": true,
+  });
+
+  it("stubs assistant audio but keeps the transcript", () => {
+    const { value, stripped } = stripInlineMediaWithCount({
+      role: "assistant",
+      audio: { id: "a1", data: B64, transcript: "hi", expires_at: 1 },
+    });
+    expect(stripped).toBe(1);
+    expect(value).toEqual({
+      role: "assistant",
+      audio: {
+        id: "a1",
+        data: stub("audio", "audio/octet-stream"),
+        transcript: "hi",
+        expires_at: 1,
+      },
+    });
+  });
+
+  it("stubs Responses image generation, output audio and Images API b64_json", () => {
+    const { value, stripped } = stripInlineMediaWithCount([
+      { type: "image_generation_call", id: "ig1", result: B64, output_format: "webp" },
+      { type: "output_audio", data: B64, transcript: "ok" },
+      { data: [{ b64_json: B64, revised_prompt: "a cat" }] },
+    ]);
+    expect(stripped).toBe(3);
+    const [img, audio, images] = value as Record<string, unknown>[];
+    expect(img).toEqual({
+      type: "image_generation_call",
+      id: "ig1",
+      result: stub("image", "image/webp"),
+      output_format: "webp",
+    });
+    expect(audio).toEqual({
+      type: "output_audio",
+      data: stub("audio", "audio/octet-stream"),
+      transcript: "ok",
+    });
+    expect(images).toEqual({
+      data: [{ b64_json: stub("image", "image/png"), revised_prompt: "a cat" }],
+    });
+  });
+
+  it("leaves text and URLs beside these keys alone, and is idempotent", () => {
+    const keep = {
+      audio: { data: "not base64, a sentence.", transcript: "x" },
+      img: { type: "image_generation_call", result: "https://cdn.example.com/a.png" },
+      b: { b64_json: "short" },
+    };
+    expect(stripInlineMediaWithCount(keep)).toEqual({ value: keep, stripped: 0 });
+    const once = stripInlineMedia({ audio: { data: B64, transcript: "t" } });
+    expect(stripInlineMediaWithCount(once)).toEqual({ value: once, stripped: 0 });
+  });
+});
