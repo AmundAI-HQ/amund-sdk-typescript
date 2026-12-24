@@ -1058,7 +1058,8 @@ export async function flush(timeoutMs?: number): Promise<boolean> {
 const _deliveryStatsInner = absorbErrorsSync(
   (): DeliveryStats => {
     if (singleton === null) return { ...EMPTY_DELIVERY_STATS };
-    return singleton.transport.deliveryStats();
+    const stats = singleton.transport.deliveryStats();
+    return { ...stats, queued: stats.queued + getOtelEngine().queuedSpans() };
   },
   { fingerprint: "amund.delivery_stats" },
 );
