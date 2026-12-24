@@ -12,6 +12,8 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+## [0.13.6] — 2026-12-24
+
 ### Added
 
 - **`markWaiting(reason)`, `markDone()` and `markEndedOpen()` (experimental)** tell Amund where the
