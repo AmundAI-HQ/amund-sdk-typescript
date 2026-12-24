@@ -482,6 +482,39 @@ describe("BatchTransport retry (MHQ-1001)", () => {
     expect(calls()).toBe(3);
   });
 
+  it("waits for a slow server instead of cutting it off and sending the batch again", async () => {
+    vi.useFakeTimers();
+    try {
+      let aborted = false;
+      const slow = vi.fn(
+        (_url: unknown, init: RequestInit) =>
+          new Promise<Response>((resolve, reject) => {
+            init.signal?.addEventListener("abort", () => {
+              aborted = true;
+              reject(new Error("aborted"));
+            });
+            setTimeout(() => resolve(new Response("{}", { status: 200 })), 7_000);
+          }),
+      );
+      const t = new BatchTransport({
+        endpoint: "https://example.test/api",
+        apiKey: "av_x", // pragma: allowlist secret
+        flushIntervalSeconds: 100,
+        fetchImpl: slow as unknown as typeof fetch,
+      });
+      t.track({ traces: [{ trace: { trace_id: "t1" }, spans: [] }] });
+      const flushed = t.flush();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(flushed).resolves.toBe(true);
+      expect(aborted).toBe(false);
+      expect(slow).toHaveBeenCalledTimes(1);
+      expect(t.deliveryStats()).toMatchObject({ spansSent: 1, spansDropped: 0 });
+      await t.shutdown();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("honours flushTimeoutMs so shutdown cannot hang the caller", async () => {
     // The reason the bound exists: this is the serverless request path.
     const { impl } = countingFetch("throw");

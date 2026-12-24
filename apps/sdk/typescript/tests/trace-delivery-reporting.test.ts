@@ -4,12 +4,12 @@
  * Runs go out through the OTLP exporter. Before this, a rejected key left
  * `flush()` resolving true and `deliveryStats()` at zero.
  */
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createServer, request, type Server } from "node:http";
+import { Socket, type AddressInfo } from "node:net";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { OtelEngine } from "../src/_internal/otel-provider";
+import { connectLimitAgentFactory, OtelEngine } from "../src/_internal/otel-provider";
 import * as amund from "../src/index";
 
 let server: Server;
@@ -186,16 +186,42 @@ describe("trace delivery reporting", () => {
       expect(text).not.toContain("unreachable");
     });
 
-    it("does not wait for a slow answer at exit", async () => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
-      delayMs = 5_000;
-      const engine = engineWith(300, 4_000);
+    it("waits for a slow answer at exit", async () => {
+      delayMs = 900;
+      const engine = engineWith(200, 5_000);
+      engine.shutdown();
+      await settled;
+      expect(drops).toEqual([]);
+      expect(hits).toBe(1);
+    });
+
+    it("stops waiting at exit when no answer comes", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      delayMs = 60_000;
+      const engine = engineWith(200, 500);
       const started = Date.now();
       engine.shutdown();
       await settled;
-      expect(Date.now() - started).toBeLessThan(2_000);
+      warn.mockRestore();
+      expect(Date.now() - started).toBeLessThan(5_000);
       expect(drops).toHaveLength(1);
-      vi.restoreAllMocks();
     });
+  });
+
+  it("gives up on a host that never accepts the connection at the short limit", async () => {
+    const agent = await connectLimitAgentFactory(150)("http:");
+    // A socket that never connects, without depending on the machine's network.
+    (agent as unknown as { createConnection: () => Socket }).createConnection = () =>
+      Object.assign(new Socket(), { connecting: true });
+    const started = Date.now();
+    const error = await new Promise<NodeJS.ErrnoException>((resolve) => {
+      const req = request({ host: "never.invalid", agent });
+      req.setTimeout(60_000);
+      req.on("error", resolve);
+      req.end();
+    });
+    expect(error.code).toBe("ETIMEDOUT");
+    expect(Date.now() - started).toBeLessThan(5_000);
+    agent.destroy();
   });
 });

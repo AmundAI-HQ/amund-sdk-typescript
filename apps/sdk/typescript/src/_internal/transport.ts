@@ -74,7 +74,7 @@ export interface BatchTransportOptions {
   maxBatchSize?: number;
   /** Max queued events before drop. Default: 10_000. */
   maxQueueSize?: number;
-  /** Timeout for the underlying fetch, in ms. Default: 5_000. */
+  /** Timeout for the underlying fetch, in ms. Default: 9_000. */
   fetchTimeoutMs?: number;
   /**
    * Ceiling on a caller-awaited `flush()` / `shutdown()`, in ms. Default:
@@ -171,6 +171,11 @@ const BACKOFF_BASE_MS = 500;
 const BACKOFF_MAX_MS = 10_000;
 /** Overall ceiling on a caller-awaited `flush()` / `shutdown()`. */
 const DEFAULT_FLUSH_TIMEOUT_MS = 10_000;
+/**
+ * How long one request may take. Just under the flush deadline, so a slow server is waited for
+ * instead of being cut off and sent the same batch again while it saves the first one.
+ */
+const DEFAULT_FETCH_TIMEOUT_MS = 9_000;
 
 /** Jittered exponential backoff for a 1-based attempt. Mirrors `_backoff_delay`. */
 function backoffDelayMs(attempt: number): number {
@@ -379,7 +384,7 @@ export class BatchTransport {
     this.flushIntervalSeconds = opts.flushIntervalSeconds ?? 2.0;
     this.maxBatchSize = opts.maxBatchSize ?? 100;
     this.maxQueueSize = opts.maxQueueSize ?? 10_000;
-    this.fetchTimeoutMs = opts.fetchTimeoutMs ?? 5_000;
+    this.fetchTimeoutMs = opts.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
     this.flushTimeoutMs = opts.flushTimeoutMs ?? DEFAULT_FLUSH_TIMEOUT_MS;
     this.fetchImpl = opts.fetchImpl ?? globalThis.fetch.bind(globalThis);
 

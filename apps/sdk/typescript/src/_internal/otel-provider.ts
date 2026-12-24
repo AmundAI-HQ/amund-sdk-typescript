@@ -60,6 +60,7 @@
  */
 
 import { createHash } from "node:crypto";
+import type { Agent as HttpAgent, ClientRequest } from "node:http";
 
 import {
   context as otelContext,
@@ -460,6 +461,48 @@ function limitEachSend(exporter: SpanExporter, limit: (timeoutMillis: number) =>
   http.send = (data, timeoutMillis) => send.call(http, data, limit(timeoutMillis));
 }
 
+/** The `Agent` hook Node calls once for every request, before the request is sent. */
+type RequestHook = (req: ClientRequest, ...rest: unknown[]) => void;
+
+/**
+ * HTTP agent that gives up on a host that has not accepted the connection in `connectMillis`.
+ *
+ * Node starts a request's own timeout only after it connects, so a blocked network would hold up
+ * `flush()` and process exit until the operating system gives up.
+ *
+ * Exported for tests.
+ *
+ * @internal
+ */
+export function connectLimitAgentFactory(connectMillis: number) {
+  return async (protocol: string): Promise<HttpAgent> => {
+    // Imported here, not at the top: HTTP instrumentation must be able to load first.
+    const { Agent } = protocol === "http:" ? await import("node:http") : await import("node:https");
+    const agent = new Agent({ keepAlive: true });
+    const hooks = agent as unknown as { addRequest?: RequestHook };
+    const addRequest = hooks.addRequest;
+    // Without the hook there is no connect limit, as before.
+    if (typeof addRequest !== "function") return agent;
+    hooks.addRequest = (req, ...rest) => {
+      req.once("socket", (socket) => {
+        if (!socket.connecting) return;
+        const timer = setTimeout(() => {
+          socket.destroy(
+            Object.assign(new Error("connect ETIMEDOUT: no answer from the Amund API"), {
+              code: "ETIMEDOUT",
+            }),
+          );
+        }, connectMillis);
+        const stop = (): void => clearTimeout(timer);
+        socket.once(protocol === "http:" ? "connect" : "secureConnect", stop);
+        socket.once("close", stop);
+      });
+      addRequest.call(agent, req, ...rest);
+    };
+    return agent;
+  };
+}
+
 /** `HTTP 401` when the server answered, else the network error's own message. */
 function describeExportError(error: unknown): string {
   const code = (error as { code?: unknown } | null | undefined)?.code;
@@ -588,8 +631,9 @@ export interface OtelEngineConfigureOptions {
   maxQueueSize: number;
   maxExportBatchSize: number;
   maxFieldBytes: number;
+  /** Limit on connecting and on starting retries. */
   timeoutMillis: number;
-  /** How long to wait for an answer once connected, until shutdown. Default: `timeoutMillis`. */
+  /** How long to wait for an answer once connected, also at exit. Default: `timeoutMillis`. */
   answerTimeoutMillis?: number;
   redactionConfig: RedactionConfig | null;
   captureForTests?: boolean;
@@ -645,7 +689,6 @@ class ResultCapturingExporter implements SpanExporter {
  */
 class QueueCountingSpanProcessor extends BatchSpanProcessor {
   queuedSpans = 0;
-  closing = false;
 
   constructor(
     exporter: SpanExporter,
@@ -667,11 +710,6 @@ class QueueCountingSpanProcessor extends BatchSpanProcessor {
       },
       { ...limits },
     );
-  }
-
-  override shutdown(): Promise<void> {
-    this.closing = true;
-    return super.shutdown();
   }
 
   override onEnd(span: ReadableSpan): void {
@@ -743,6 +781,7 @@ export class OtelEngine {
       headers: { Authorization: `Bearer ${opts.apiKey}` },
       compression: CompressionAlgorithm.GZIP,
       timeoutMillis: opts.timeoutMillis,
+      httpAgentOptions: connectLimitAgentFactory(opts.timeoutMillis),
     });
     let exporter: SpanExporter = new RedactingSpanExporter(
       new DropReportingExporter(otlpExporter, hostOf(opts.endpoint), undefined, opts.delivery),
@@ -763,12 +802,9 @@ export class OtelEngine {
       },
       opts.delivery,
     );
-    const processor = this.processor;
     const answerTimeoutMillis = opts.answerTimeoutMillis ?? opts.timeoutMillis;
-    limitEachSend(otlpExporter, (timeoutMillis) =>
-      processor.closing ? timeoutMillis : Math.max(timeoutMillis, answerTimeoutMillis),
-    );
-    const spanProcessors: SpanProcessor[] = [processor];
+    limitEachSend(otlpExporter, (timeoutMillis) => Math.max(timeoutMillis, answerTimeoutMillis));
+    const spanProcessors: SpanProcessor[] = [this.processor];
     if (this.recorder !== null) {
       // Second processor: independent in-memory capture so tests can
       // inspect exported spans without a live collector. Runs its own
