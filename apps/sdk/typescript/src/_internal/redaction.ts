@@ -643,6 +643,8 @@ export function redactJsonText(value: string, config: RedactionConfig): string {
 
 /** Longest secret that is still recognised when it starts just before a cut. */
 const CUT_SLACK = 4096;
+/** How far past the first window to look when redaction shrinks the text. */
+const CUT_MAX_GROWTH = 4;
 
 let cutConfig: RedactionConfig | null = null;
 
@@ -656,16 +658,20 @@ export function setCutRedactionConfig(config: RedactionConfig): void {
  *
  * The exporter redacts what is sent, but by then a secret split by the cut no
  * longer matches its pattern. Call this only when shortening, right before the
- * slice: it looks at the kept part plus `CUT_SLACK` characters, so a huge
- * payload costs no more than a small one.
+ * slice: it looks at the kept part plus `CUT_SLACK` characters, and further
+ * (up to `CUT_MAX_GROWTH` times that) only when redaction leaves less than
+ * `limit`, so the cost does not grow with the payload.
  */
 export function redactForCut(text: string, limit: number): string {
   cutConfig ??= buildRedactionConfig();
   if (!cutConfig.enabled && cutConfig.extraCompiled.length === 0) return text;
-  const window = text.slice(0, limit + CUT_SLACK);
-  const out = redactString(window, cutConfig);
-  if (window.length === text.length) return out;
-  // The window's own tail may hold half a secret. Redaction can shift it left,
-  // so drop it rather than rely on the caller's limit.
-  return out.slice(0, Math.max(out.length - CUT_SLACK, 0));
+  const first = limit + CUT_SLACK;
+  for (let size = first; ; size *= 2) {
+    let out = redactString(text.slice(0, size), cutConfig);
+    if (size >= text.length) return out;
+    // The window's own tail may hold half a secret. Redaction can shift it left,
+    // so drop it rather than rely on the caller's limit.
+    out = out.slice(0, Math.max(out.length - CUT_SLACK, 0));
+    if (out.length >= limit || size >= first * CUT_MAX_GROWTH) return out;
+  }
 }

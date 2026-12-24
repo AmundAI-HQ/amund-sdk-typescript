@@ -38,6 +38,35 @@ it("does not pull a split secret in when earlier matches shrink the text", () =>
   expect(redactForCut(text, 4096)).not.toContain(FAKE_VALUE.slice(0, 6));
 });
 
+const LONG_KEY = (() => {
+  const label = "PRIVATE" + " KEY-----";
+  return `-----BEGIN ${label}\n${"aB3/".repeat(800)}\n-----END ${label}`;
+})();
+
+describe.each([2048, 4096])("limit %i", (limit) => {
+  it.each([
+    ["long key", [LONG_KEY]],
+    ["two long keys", [LONG_KEY, LONG_KEY]],
+    ["many keys", Array<string>(250).fill(FAKE_VALUE)],
+  ])("still fills the limit when redaction shortens the text: %s", (_name, secrets) => {
+    const out = redactForCut(`start ${secrets.join(" ")}${" prose".repeat(5000)}`, limit);
+    expect(out.startsWith("start [REDACTED:")).toBe(true);
+    expect(out.length).toBeGreaterThanOrEqual(limit);
+    expect(out).not.toContain("aB3/");
+    expect(out).not.toContain(FAKE_VALUE.slice(0, 6));
+  });
+});
+
+it.each(Array.from({ length: 12 }, (_, i) => i * 4))(
+  "leaves no part of a secret wherever the window ends (shift %i)",
+  (shift) => {
+    // Far more secrets than the widest window holds, so every window ends in one.
+    const out = redactForCut(`${"x".repeat(shift)} ${`${FAKE_VALUE} `.repeat(3000)}`, 4096);
+    expect(out).toContain("[REDACTED:");
+    expect(out).not.toContain(FAKE_VALUE.slice(0, 4));
+  },
+);
+
 it("leaves text alone when redaction is off", () => {
   setCutRedactionConfig(buildRedactionConfig({ enabled: false }));
   const text = `${"x".repeat(4080)} ${FAKE_VALUE}`;
