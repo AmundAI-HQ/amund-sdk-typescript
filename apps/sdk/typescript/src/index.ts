@@ -375,17 +375,18 @@ function resolveApiKey(explicit?: string): string | undefined {
 }
 
 /**
- * True when the key cannot be sent in an HTTP header: a space, line break or control
- * character inside it. Warns once per process, never throws, never logs the key.
+ * True when the key holds anything but visible ASCII: a space, line break, control
+ * character, or a non-ASCII one (copied while masked, a zero-width space). Warns once per
+ * process, never throws, never logs the key.
  * Mirrors Python's `_is_malformed_key`.
  */
 function isUnusableKey(apiKey: string): boolean {
-  if (!/[\s\x00-\x1f\x7f]/.test(apiKey)) return false;
+  if (!/[^\x21-\x7e]/.test(apiKey)) return false;
   if (!unusableKeyWarned) {
     unusableKeyWarned = true;
     logger(
       "warn",
-      "amund: API key looks malformed: it contains a space or line break (copy it again into AMUND_API_KEY); tracing is off",
+      "amund: API key looks malformed: it contains a space or line break, or a hidden or masked character (copy the full key again into AMUND_API_KEY); tracing is off",
     );
   }
   return true;
