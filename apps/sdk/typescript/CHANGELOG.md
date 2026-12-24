@@ -29,6 +29,17 @@ because they are released in lockstep. Expect the numbers to diverge.
 - **Nested spans and database spans are no longer sent as if their parent were in another service.**
   Their OTLP flags said the parent was remote, which marks the start of a run.
 
+## [0.13.5] — 2026-12-24
+
+### Fixed
+
+- **`flush()` and `deliveryStats()` now cover traces.** Runs are sent by a separate exporter that neither
+  one looked at, so a rejected key left `flush()` returning `true` and every counter at zero. Sent, dropped and
+  in-flight spans are now counted, `lastExportError` says why (for example `HTTP 401`), and `flush()` returns
+  `false` when a trace was not delivered.
+- **`flush()` waits for a trace that is already being sent,** and `flush(timeoutMs)` now applies its time limit to
+  traces too.
+
 ## [0.13.4] — 2026-12-24
 
 ### Fixed

@@ -111,7 +111,7 @@ import { readEnvServiceName } from "./agent-name";
 import { assignPromptRefsToSpans, safeEntries, warnPromptSpanShared } from "./attribution";
 import { runStateAttributes } from "./run-state";
 import { redactForCut, redactJsonText, redactString, type RedactionConfig } from "./redaction";
-import { SDK_VERSION } from "./transport";
+import { SDK_VERSION, type BatchTransport } from "./transport";
 import { otelSpanIdFor } from "./span-ids";
 
 const INSTRUMENTATION_NAME = "amund-typescript";
@@ -431,6 +431,19 @@ function dropReasonForExportError(error: unknown): string {
   return REASON_SEND_FAILED;
 }
 
+/** The counters behind `deliveryStats()` and `flush()`; `BatchTransport` holds them. */
+type DeliveryRecorder = Pick<
+  BatchTransport,
+  "recordTraceInFlight" | "recordDeliverySent" | "recordDeliveryDrop"
+>;
+
+/** `HTTP 401` when the server answered, else the network error's own message. */
+function describeExportError(error: unknown): string {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  if (typeof code === "number") return `HTTP ${code}`;
+  return error instanceof Error ? `${error.name}: ${error.message}` : "export_failed";
+}
+
 /**
  * Delegating `SpanExporter` that counts what the OTLP exporter permanently
  * discards (MHQ-1030).
@@ -453,6 +466,7 @@ export class DropReportingExporter implements SpanExporter {
     private readonly inner: SpanExporter,
     private readonly host?: string,
     private readonly slowNoticeMs = 1_500,
+    private readonly delivery?: DeliveryRecorder,
   ) {}
 
   export(spans: ReadableSpan[], resultCallback: (result: ExportResult) => void): void {
@@ -463,8 +477,10 @@ export class DropReportingExporter implements SpanExporter {
     } catch {
       slowTimer = null;
     }
+    this.delivery?.recordTraceInFlight(spans.length);
     this.inner.export(spans, (result) => {
       if (slowTimer !== null) clearTimeout(slowTimer);
+      this.delivery?.recordTraceInFlight(-spans.length);
       // recordDrop never throws, but this callback runs on the exporter's
       // own path — a fault here must not cost the caller its callback.
       try {
@@ -482,12 +498,14 @@ export class DropReportingExporter implements SpanExporter {
             });
             return;
           }
+          this.delivery?.recordDeliveryDrop(spans.length, describeExportError(result.error));
           recordDrop(dropReasonForExportError(result.error), "span", spans.length, {
             status: (result.error as { code?: unknown } | undefined)?.code as number | undefined,
             host: this.host,
             unreachable: isNetworkError(result.error),
           });
         } else {
+          this.delivery?.recordDeliverySent(spans.length);
           noteDelivered();
         }
       } catch {
@@ -551,6 +569,8 @@ export interface OtelEngineConfigureOptions {
   /** ATTR-06: detected deployment identity, stamped on the OTel Resource. */
   gitRevision?: string;
   serviceVersion?: string;
+  /** Where to count sent, dropped and in-flight spans. */
+  delivery?: DeliveryRecorder;
   /**
    * Observe the real OTLP exporter's `ExportResult` for every flush, without
    * altering delivery. Used by `dogfood/smoke.ts` to assert the live dev-api
@@ -646,7 +666,7 @@ export class OtelEngine {
       timeoutMillis: opts.timeoutMillis,
     });
     let exporter: SpanExporter = new RedactingSpanExporter(
-      new DropReportingExporter(otlpExporter, hostOf(opts.endpoint)),
+      new DropReportingExporter(otlpExporter, hostOf(opts.endpoint), undefined, opts.delivery),
       opts.redactionConfig,
     );
     if (opts.resultSink) {

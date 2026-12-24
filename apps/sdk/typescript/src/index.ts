@@ -488,6 +488,7 @@ function buildSingleton(opts: InitOptions, redaction: RedactionConfig): Singleto
       redactionConfig: redaction,
       gitRevision: identity.gitRevision,
       serviceVersion: identity.serviceVersion,
+      delivery: transport,
     });
   } catch (err) {
     report(err, { fingerprint: "amund.otel_provider.configure" });
@@ -1039,9 +1040,7 @@ const EMPTY_DELIVERY_STATS: DeliveryStats = {
 const _flushInner = absorbErrorsAsync(
   async (timeoutMs?: number): Promise<boolean> => {
     if (singleton === null) return true;
-    const ok = await singleton.transport.flush(timeoutMs);
-    await getOtelEngine().flush();
-    return ok;
+    return singleton.transport.flushWithTraces(() => getOtelEngine().flush(), timeoutMs);
   },
   { fingerprint: "amund.flush" },
 );
@@ -1050,6 +1049,7 @@ const _flushInner = absorbErrorsAsync(
  * Block until all queued events and in-flight batches finish exporting.
  * Returns `true` when uninitialized or when all queued batches were delivered
  * within `timeoutMs`; returns `false` on drop or timeout (amund-agile#615).
+ * A drop that happened before the call is in `deliveryStats()` only.
  */
 export async function flush(timeoutMs?: number): Promise<boolean> {
   return (await _flushInner(timeoutMs)) === true;
