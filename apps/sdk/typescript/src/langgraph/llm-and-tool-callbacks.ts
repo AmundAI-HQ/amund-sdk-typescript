@@ -145,11 +145,13 @@ function llmModelOf(
   return "unknown";
 }
 
-function toolNameOf(tool: SerializedLike | undefined): string {
+function toolNameOf(tool: SerializedLike | undefined, runName?: string): string {
   if (tool !== undefined && typeof tool.name === "string" && tool.name.length > 0) {
     return tool.name;
   }
-  return "unknown";
+  // `@langchain/core` serializes a tool as its class and passes the tool's own
+  // name as `runName`.
+  return runName || "unknown";
 }
 
 /**
@@ -341,11 +343,14 @@ export function createLlmAndToolHandlers(
     input: string,
     runId: string,
     parentRunId?: string,
+    _tags?: string[],
+    _metadata?: Record<string, unknown>,
+    runName?: string,
   ): void => {
     const handle = withParentSpan(parentSpanIdOf(state, parentRunId), () =>
       emitToolSpan({
         adapter: ADAPTER,
-        toolName: toolNameOf(tool),
+        toolName: toolNameOf(tool, runName),
         inputSummary: summarizeToolInput(input, toolInputOpts),
       }),
     );

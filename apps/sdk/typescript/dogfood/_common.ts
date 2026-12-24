@@ -10,7 +10,7 @@
 
 import * as amund from "../src/index";
 
-export const DEV_ENDPOINT_DEFAULT = "https://api.amundai.com/api/v1/traces/batch";
+export const DEV_ENDPOINT_DEFAULT = "https://dev-api.amundai.com/api/v1/traces/batch";
 
 /** `name` is unprefixed (`"API_KEY"`): reads `AMUND_<name>`. */
 export function requireEnv(name: string, hint?: string): string {

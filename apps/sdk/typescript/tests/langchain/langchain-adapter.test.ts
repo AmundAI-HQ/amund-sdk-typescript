@@ -264,6 +264,17 @@ describe("AmundCallbackHandler — tool spans", () => {
     return lastSpans().find((s) => s.type === "tool")!.output_data;
   };
 
+  it("names a tool span after the tool, not its LangChain class", () => {
+    // The argument order @langchain/core uses for a tool made with `tool()`.
+    const serialized = { id: ["langchain", "tools", "DynamicStructuredTool"] };
+    const h = new AmundCallbackHandler();
+    runSync({ agentName: "t" }, () => {
+      h.handleToolStart(serialized, "{}", "r1", undefined, [], {}, "lookup_order");
+      h.handleToolEnd("ok", "r1");
+    });
+    expect(lastSpans().find((s) => s.type === "tool")?.name).toBe("lookup_order");
+  });
+
   it("records a ToolMessage's content, and its status only when it is an error", () => {
     const msg = { type: "tool", content: '{"status":"declined"}', tool_call_id: "call_1" };
     expect(recordOutput(msg)).toEqual({ output: '{"status":"declined"}' });

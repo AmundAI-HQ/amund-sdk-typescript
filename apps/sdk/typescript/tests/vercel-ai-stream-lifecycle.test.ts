@@ -153,6 +153,31 @@ it("MHQ-1407: tool results become tool spans", async () => {
   expect(tools[0]!.output_data).toEqual({ content: "found" });
 });
 
+it("flags a tool result that was shortened", async () => {
+  const { streamText } = await createTracedVercelAI({ aiModule: ai });
+  const result = streamText({
+    model: streamModel([toolParts(), textParts("done")]),
+    prompt: "use the tool",
+    tools: {
+      lookup: tool({
+        description: "lookup",
+        inputSchema: jsonSchema<{ q: string }>({
+          type: "object",
+          properties: { q: { type: "string" } },
+          required: ["q"],
+        }),
+        execute: async () => "x".repeat(5000),
+      }),
+    },
+    stopWhen: ({ steps }: { steps: unknown[] }) => steps.length >= 2,
+  }) as { textStream: AsyncIterable<string> };
+  await drain(result.textStream);
+  const t = await waitForTrace((tr) => tr.spans.some((s) => s.type === "tool"));
+  const tools = t.spans.filter((s) => s.type === "tool");
+  expect(tools[0]!.input_data).not.toHaveProperty("_truncated");
+  expect(tools[0]!.output_data).toMatchObject({ _truncated: true });
+});
+
 it("MHQ-1407: a failed stream fails the auto-opened trace with success=false", async () => {
   // @spec: MHQ-1407
   const { streamText } = await createTracedVercelAI({ aiModule: ai });

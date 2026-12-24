@@ -512,8 +512,8 @@ function emitToolSpans(steps: unknown): void {
         if (!span) return;
         const input = raw?.input ?? raw?.args;
         const output = raw?.output ?? raw?.result;
-        if (input !== undefined) span.span.input_data = { arguments: safeJson(input) };
-        if (output !== undefined) span.span.output_data = { content: safeJson(output) };
+        if (input !== undefined) span.span.input_data = toolPayload("arguments", input);
+        if (output !== undefined) span.span.output_data = toolPayload("content", output);
         span.end();
       }
     }
@@ -522,11 +522,14 @@ function emitToolSpans(steps: unknown): void {
   }
 }
 
-function safeJson(value: unknown): string {
+/** `_truncated` marks a shortened payload, as in the LangChain adapter. */
+function toolPayload(key: string, value: unknown): Record<string, unknown> {
   try {
-    return truncateText(typeof value === "string" ? value : JSON.stringify(value));
+    const text = typeof value === "string" ? value : JSON.stringify(value);
+    const kept = truncateText(text);
+    return kept === text ? { [key]: text } : { [key]: kept, _truncated: true };
   } catch {
-    return "";
+    return { [key]: "" };
   }
 }
 

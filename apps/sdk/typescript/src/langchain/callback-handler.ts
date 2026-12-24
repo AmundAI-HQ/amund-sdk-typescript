@@ -545,8 +545,16 @@ export class AmundCallbackHandler implements CallbackHandlerSurface {
   /*  Tool callbacks                                                        */
   /* ---------------------------------------------------------------------- */
 
-  handleToolStart(tool: SerializedLike, input: string, runId: string, parentRunId?: string): void {
-    this._withParent(parentRunId, () => _handleToolStart(this, tool, input, runId));
+  handleToolStart(
+    tool: SerializedLike,
+    input: string,
+    runId: string,
+    parentRunId?: string,
+    _tags?: string[],
+    _metadata?: Record<string, unknown>,
+    runName?: string,
+  ): void {
+    this._withParent(parentRunId, () => _handleToolStart(this, tool, input, runId, runName));
   }
 
   handleToolEnd(output: unknown, runId: string): void {
@@ -797,8 +805,11 @@ const _handleToolStart = absorbErrorsSync(
     tool: SerializedLike | null | undefined,
     input: string,
     runId: string,
+    runName?: string,
   ): void => {
-    const toolName = resolveNameNameFirst(tool, "tool");
+    // `@langchain/core` serializes a tool as its class ("DynamicStructuredTool")
+    // and passes the tool's own name as `runName`.
+    const toolName = tool?.name || runName || resolveNameNameFirst(tool, "tool");
     self._openSpan(runId, toolName, "tool", { input });
   },
   { fingerprint: "amund.langchain.handleToolStart" },
@@ -807,6 +818,7 @@ const _handleToolStart = absorbErrorsSync(
   tool: SerializedLike | null | undefined,
   input: string,
   runId: string,
+  runName?: string,
 ) => void;
 
 /**
