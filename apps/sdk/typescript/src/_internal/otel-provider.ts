@@ -438,10 +438,33 @@ type DeliveryRecorder = Pick<
   "recordTraceInFlight" | "recordDeliverySent" | "recordDeliveryDrop"
 >;
 
+/**
+ * True when the batch was sent but not answered in time, so the server may well have saved it.
+ * The exporter starts this clock only after connecting, and gives the error no code.
+ */
+function isAnswerTimeout(error: unknown): boolean {
+  return error instanceof Error && error.message === "Request timed out";
+}
+
+/**
+ * Give each send of `exporter` its own time limit, apart from the exporter's one `timeoutMillis`,
+ * which stays the retry budget. The exporter has no option for this, so it wraps the innermost
+ * transport; if a release moves it, sends keep the short limit.
+ */
+function limitEachSend(exporter: SpanExporter, limit: (timeoutMillis: number) => number): void {
+  type Transport = { send?: (data: Uint8Array, timeoutMillis: number) => Promise<unknown> };
+  const http = (exporter as { _delegate?: { _transport?: { _transport?: Transport } } })._delegate
+    ?._transport?._transport;
+  const send = http?.send;
+  if (!http || !send) return;
+  http.send = (data, timeoutMillis) => send.call(http, data, limit(timeoutMillis));
+}
+
 /** `HTTP 401` when the server answered, else the network error's own message. */
 function describeExportError(error: unknown): string {
   const code = (error as { code?: unknown } | null | undefined)?.code;
   if (typeof code === "number") return `HTTP ${code}`;
+  if (isAnswerTimeout(error)) return "timed out (may have been received)";
   return error instanceof Error ? `${error.name}: ${error.message}` : "export_failed";
 }
 
@@ -504,6 +527,7 @@ export class DropReportingExporter implements SpanExporter {
             status: (result.error as { code?: unknown } | undefined)?.code as number | undefined,
             host: this.host,
             unreachable: isNetworkError(result.error),
+            timedOut: isAnswerTimeout(result.error),
           });
         } else {
           this.delivery?.recordDeliverySent(spans.length);
@@ -565,6 +589,8 @@ export interface OtelEngineConfigureOptions {
   maxExportBatchSize: number;
   maxFieldBytes: number;
   timeoutMillis: number;
+  /** How long to wait for an answer once connected, until shutdown. Default: `timeoutMillis`. */
+  answerTimeoutMillis?: number;
   redactionConfig: RedactionConfig | null;
   captureForTests?: boolean;
   /** ATTR-06: detected deployment identity, stamped on the OTel Resource. */
@@ -619,6 +645,7 @@ class ResultCapturingExporter implements SpanExporter {
  */
 class QueueCountingSpanProcessor extends BatchSpanProcessor {
   queuedSpans = 0;
+  closing = false;
 
   constructor(
     exporter: SpanExporter,
@@ -640,6 +667,11 @@ class QueueCountingSpanProcessor extends BatchSpanProcessor {
       },
       { ...limits },
     );
+  }
+
+  override shutdown(): Promise<void> {
+    this.closing = true;
+    return super.shutdown();
   }
 
   override onEnd(span: ReadableSpan): void {
@@ -731,7 +763,12 @@ export class OtelEngine {
       },
       opts.delivery,
     );
-    const spanProcessors: SpanProcessor[] = [this.processor];
+    const processor = this.processor;
+    const answerTimeoutMillis = opts.answerTimeoutMillis ?? opts.timeoutMillis;
+    limitEachSend(otlpExporter, (timeoutMillis) =>
+      processor.closing ? timeoutMillis : Math.max(timeoutMillis, answerTimeoutMillis),
+    );
+    const spanProcessors: SpanProcessor[] = [processor];
     if (this.recorder !== null) {
       // Second processor: independent in-memory capture so tests can
       // inspect exported spans without a live collector. Runs its own
