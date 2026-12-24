@@ -132,6 +132,29 @@ ENV AMUND_GIT_REVISION=$GIT_SHA
 `OTEL_RESOURCE_ATTRIBUTES=service.version=2.4.1`); there is no `init()` option for it.
 Both are detected once at `init()` and cached.
 
+## Run state (experimental)
+
+Three calls tell Amund where a run stands, so it is scored at the right time:
+
+```ts
+await amund.runTraced({ agentName: "refund-agent" }, async () => {
+  amund.markWaiting("human"); // or "external", "scheduled"
+  const approved = await waitForApproval();
+  /* ... */
+});
+```
+
+- `markWaiting(reason)`: the run stays open and will continue. Sent straight away. When the
+  run ends normally it no longer counts as waiting.
+- `markEndedOpen()`: this run is ending, but a later run continues the work.
+- `markDone()`: the work is finished. Only needed when the end of the run does not say so.
+
+The last call in a run wins. All three are no-ops outside a trace and never throw. A run that
+throws is still recorded as failed. With the OpenAI Agents SDK, a run through a wrapped `Runner`
+that stops for a tool approval is marked as ended-open for you, unless you set an end state
+yourself. If you use `AmundTraceProcessor` without a wrapped `Runner`, call `markEndedOpen()`.
+These names may change before they are stable.
+
 ## Reporting outcomes from your backend
 
 `recordOutcomeByKey` reports a business outcome against a record id, with no

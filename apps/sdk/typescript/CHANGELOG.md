@@ -12,6 +12,23 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+### Added
+
+- **`markWaiting(reason)`, `markDone()` and `markEndedOpen()` (experimental)** tell Amund where the
+  active run stands. `markWaiting("human" | "external" | "scheduled")` is sent straight away, while
+  the run is still open; the other two are sent with the run's root span. All are no-ops outside a
+  trace and never throw. A run that throws is still recorded as failed.
+- **OpenAI Agents: a run that stops for a tool approval is marked as ended-open** when it goes
+  through a wrapped `Runner`. Resuming it inside the same trace clears the mark, and a state you set
+  yourself wins.
+- The root span of every run now carries `amund.run.root: true`. A run that continues an incoming
+  `traceparent` does not, because the caller owns that root.
+
+### Fixed
+
+- **Nested spans and database spans are no longer sent as if their parent were in another service.**
+  Their OTLP flags said the parent was remote, which marks the start of a run.
+
 ## [0.13.3] — 2026-12-24
 
 ### Fixed

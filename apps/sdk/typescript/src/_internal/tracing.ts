@@ -58,11 +58,12 @@ import {
   normalizePromptRef,
   resolveAgentVersionAlias,
   safeEntries,
+  warnOnce,
   warnPromptRejected,
   type PromptRef,
 } from "./attribution";
 import { isLegacyTransport, isValidInternalSource } from "./env";
-import { emitTraceEntry, isOtelAvailable, withOtelSpanContext } from "./otel-provider";
+import { emitTraceEntry, getEngine, isOtelAvailable, withOtelSpanContext } from "./otel-provider";
 import { otelSpanIdFor } from "./span-ids";
 import { report, setRedactionConfig as setDiagnosticsRedactionConfig } from "./diagnostics";
 import {
@@ -78,6 +79,12 @@ import {
   type HarnessOptions,
   type HarnessWireFields,
 } from "./harness";
+import {
+  foldRunStateIntoMetadata,
+  normalizeRunStateReason,
+  type RunState,
+  type RunStateReason,
+} from "./run-state";
 import type { SpanData, SpanStatus, SpanType } from "./spans";
 import { generateSpanId, generateTraceId, nowIso } from "./spans";
 import { extractTraceparent } from "../propagation";
@@ -141,6 +148,16 @@ export interface TraceState {
   openHolds?: number;
   // Set by `endTrace` while it waits for the holds; the last release calls it.
   onHoldsReleased?: () => void;
+  // The root span, kept after the stack is empty: a late run state parents to it.
+  rootSpan?: SpanData;
+  // Set once the root span has been sent, and when that run failed.
+  closed?: boolean;
+  failed?: boolean;
+  // EVAL-SETTLE-03: the state the customer set with markWaiting/markDone/markEndedOpen.
+  runState?: Exclude<RunState, "open">;
+  waitingReason?: RunStateReason;
+  // EVAL-SETTLE-09: framework runs that stopped for an approval and were not resumed here.
+  pendingInterruptions?: Set<object>;
 }
 
 type AlsLike<T> = {
@@ -155,11 +172,14 @@ let browserState: TraceState | null = null;
 function tryLoadAls(): AlsLike<TraceState> | null {
   if (alsLoaded) return als;
   alsLoaded = true;
+  als = createAsyncLocalStorage<TraceState>();
+  return als;
+}
+
+/** A new AsyncLocalStorage, or null where the runtime has none (a browser). */
+export function createAsyncLocalStorage<T>(): AlsLike<T> | null {
   // Skip in the browser.
-  if (typeof process === "undefined" || !process.versions?.node) {
-    als = null;
-    return als;
-  }
+  if (typeof process === "undefined" || !process.versions?.node) return null;
   // MHQ-924: two resolution paths, tried in order. `require` alone is NOT
   // enough — it does not exist in ESM, so every `.mjs` / `"type": "module"`
   // consumer silently fell through to the browser fallback below. That
@@ -184,10 +204,7 @@ function tryLoadAls(): AlsLike<TraceState> | null {
     if (typeof getBuiltin === "function") {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const mod = getBuiltin("node:async_hooks") as any;
-      if (mod?.AsyncLocalStorage) {
-        als = new mod.AsyncLocalStorage() as AlsLike<TraceState>;
-        return als;
-      }
+      if (mod?.AsyncLocalStorage) return new mod.AsyncLocalStorage() as AlsLike<T>;
     }
   } catch {
     // Fall through to the require path.
@@ -199,18 +216,14 @@ function tryLoadAls(): AlsLike<TraceState> | null {
     const dynamicRequire = Function("m", "return require(m)") as any as (m: string) => unknown;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const mod = dynamicRequire("node:async_hooks") as any;
-    if (mod?.AsyncLocalStorage) {
-      als = new mod.AsyncLocalStorage() as AlsLike<TraceState>;
-      return als;
-    }
+    if (mod?.AsyncLocalStorage) return new mod.AsyncLocalStorage() as AlsLike<T>;
   } catch {
     // Fall through to browser fallback.
   }
   // Genuinely no ALS: browser, or a Node old enough to have neither path.
   // The module-global fallback below is correct there — a browser has no
   // concurrent async contexts to confuse it.
-  als = null;
-  return als;
+  return null;
 }
 
 export function getActiveTraceState(): TraceState | null {
@@ -237,6 +250,7 @@ function setActiveTraceState(state: TraceState | null): () => void {
 
 export interface TransportLike {
   track(event: { traces: unknown[] } | Record<string, unknown>): boolean;
+  flush?(): Promise<unknown>;
 }
 
 let transport: TransportLike | null = null;
@@ -424,13 +438,8 @@ function redactTraceDict(
 /** Root-span metadata key holding the framework's own root name under `run()`. */
 const FRAMEWORK_ROOT_KEY = "framework_root";
 
-function buildTraceDict(
-  state: TraceState,
-  rootSpan: SpanData,
-): {
-  trace: Record<string, unknown>;
-  spans: Record<string, unknown>[];
-} {
+/** Trace-level wire fields. Not redacted. */
+function buildTraceFields(state: TraceState, rootSpan: SpanData): Record<string, unknown> {
   const trace: Record<string, unknown> = {
     trace_id: state.traceId,
     // Wire-format field is `agent` (matches backend TracePayloadIn schema +
@@ -475,7 +484,17 @@ function buildTraceDict(
       ...(app !== undefined ? { amund_app: app } : {}),
     };
   }
+  return trace;
+}
 
+function buildTraceDict(
+  state: TraceState,
+  rootSpan: SpanData,
+): {
+  trace: Record<string, unknown>;
+  spans: Record<string, unknown>[];
+} {
+  const trace = buildTraceFields(state, rootSpan);
   const allSpans = [rootSpan, ...state.completedSpans];
   const spans = allSpans.map((s) => {
     const out: Record<string, unknown> = {};
@@ -543,14 +562,23 @@ export function sendTrace(entry: {
   spans: Record<string, unknown>[];
 }): void {
   lastTrace = entry;
+  shipEntry(entry);
+}
 
+/** `sendTrace` without the `lastTrace` bookkeeping. Never throws. */
+function shipEntry(entry: {
+  trace: Record<string, unknown>;
+  spans: Record<string, unknown>[];
+}): void {
   // `!isOtelAvailable()` is the browser build (see `otel-provider.browser.ts`):
   // the OTLP pipeline is Node-only, so browser traces take the same JSON path
   // the legacy escape hatch uses rather than being dropped. Still never both.
   if (isLegacyTransport() || !isOtelAvailable()) {
     if (transport !== null) {
       try {
-        transport.track({ traces: [entry] });
+        transport.track({
+          traces: [{ ...entry, spans: entry.spans.map(foldRunStateIntoMetadata) }],
+        });
       } catch {
         // never propagate
       }
@@ -697,6 +725,7 @@ function startTrace(opts: RunOptions): {
   startMono: number;
 } {
   let traceId: string | undefined;
+  let continuesRemoteTrace = false;
   if (opts.incomingTraceparent) {
     // Static import (was a lazy `require()`, which does not exist in the ESM
     // build, so `run({ incomingTraceparent })` threw there). The import cycle
@@ -705,6 +734,7 @@ function startTrace(opts: RunOptions): {
     const ctx = extractTraceparent(opts.incomingTraceparent);
     if (ctx) {
       traceId = ctx.traceId;
+      continuesRemoteTrace = true;
     }
   }
   if (!traceId) traceId = generateTraceId();
@@ -758,6 +788,9 @@ function startTrace(opts: RunOptions): {
     started_at: nowIso(),
     status: "completed",
   };
+  // EVAL-SETTLE-15: the caller that sent the traceparent owns that run's root.
+  if (!continuesRemoteTrace) rootSpan.run_root = true;
+  state.rootSpan = rootSpan;
   state.spanStack.push(rootSpan);
   return { state, rootSpan, startMono: nowMonotonic() };
 }
@@ -857,6 +890,10 @@ function endTraceNow(
     finalizeSpan(rootSpan, startMono);
   }
   applyFrameworkRoot(state, rootSpan);
+  state.closed = true;
+  state.failed = rootSpan.status === "failed";
+  const runState = finalRunState(state);
+  if (runState !== undefined) rootSpan.run_state = runState;
   // MHQ-1157: a clean exit is not proof of success, so it sends no `success`
   // (the server would store it as provenance 'developer').
   const dict = buildTraceDict(state, rootSpan);
@@ -914,6 +951,134 @@ export function adoptFrameworkRoot(name: unknown): void {
 /** The root an adapter adopted on the active trace, if any. */
 export function getFrameworkRoot(): string | undefined {
   return getActiveTraceState()?.frameworkRoot;
+}
+
+/* ------------------------------------------------------------------------ */
+/*  Run state (EVAL-SETTLE-03, -09)                                          */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * The state the closing root span carries, or undefined to send none.
+ *
+ * `waiting` becomes `open`: the server holds scoring until it hears another state, so a
+ * run that waited, resumed and finished has to say it is no longer waiting. The root span
+ * itself is then the end signal.
+ */
+function finalRunState(state: TraceState): RunState | undefined {
+  if (state.runState === "done" || state.runState === "ended_open") return state.runState;
+  if (!state.failed && state.pendingInterruptions?.size) return "ended_open";
+  return state.runState === "waiting" ? "open" : undefined;
+}
+
+/**
+ * Send `runState` now, on a zero-length child of the root span.
+ *
+ * Spans leave the process when their run ends, which is too late for `waiting`. The root
+ * cannot be sent early (a stored span is never updated), and a second span without a
+ * parent would count as a second root.
+ *
+ * This may be the first span the server sees of the run, and the trace row takes its
+ * thread, user and dimensions from there, so the marker carries the trace-level fields
+ * known so far. The outcome, prompts and record keys travel on the root as usual. The
+ * framework is left out because ingest re-reads the agent name from the root only while
+ * the row has no framework.
+ */
+function sendRunStateMarker(state: TraceState, runState: RunState, reason?: RunStateReason): void {
+  const root = state.rootSpan;
+  if (root === undefined) return;
+  const now = nowIso();
+  const marker: SpanData = {
+    trace_id: state.traceId,
+    span_id: generateSpanId(),
+    type: "custom",
+    name: `amund.run.${runState}`,
+    parent_span_id: root.span_id,
+    started_at: now,
+    ended_at: now,
+    duration_ms: 0,
+    status: "completed",
+    run_state: runState,
+    ...(reason !== undefined ? { run_state_reason: reason } : {}),
+  };
+  // Copies: naming the agent must not settle the name on the live run.
+  const stateView = { ...state };
+  const rootView = { ...root };
+  applyFrameworkRoot(stateView, rootView);
+  const trace = buildTraceFields(stateView, rootView);
+  for (const key of ["success", "outcome", "prompts", "record_keys"]) delete trace[key];
+  const source = state.sourceOverride || _source;
+  shipEntry({
+    trace: redactTraceDict(trace, redactionConfig),
+    spans: [{ ...marker }],
+    ...(source ? { resource: { "amund.source": source } } : {}),
+  });
+  // Not awaited. The queue is taken synchronously, so the marker is never in the same
+  // export as a root that closes right after it. Neither flush rejects.
+  if (isLegacyTransport() || !isOtelAvailable()) void transport?.flush?.()?.catch(() => {});
+  else void getEngine().flush();
+}
+
+/** See `markWaiting` in `index.ts`. */
+export function markWaiting(reason: unknown): void {
+  try {
+    const state = getActiveTraceState();
+    if (state === null) return;
+    if (state.closed) {
+      warnOnce(
+        "mark_waiting_closed",
+        "markWaiting() was called after its run ended, so it was ignored. Call markEndedOpen() " +
+          "before the run ends if the work continues in a later run",
+      );
+      return;
+    }
+    const valid = normalizeRunStateReason(reason);
+    // A loop that polls while it waits must not send a span each time round.
+    if (state.runState === "waiting" && state.waitingReason === valid) return;
+    state.runState = "waiting";
+    state.waitingReason = valid;
+    sendRunStateMarker(state, "waiting", valid);
+  } catch (err) {
+    report(err, { fingerprint: "amund.tracing.mark_waiting" });
+  }
+}
+
+/** See `markDone` and `markEndedOpen` in `index.ts`. */
+export function markEnd(runState: "done" | "ended_open"): void {
+  try {
+    const state = getActiveTraceState();
+    if (state === null || state.runState === runState) return;
+    state.runState = runState;
+    state.waitingReason = undefined;
+    // While the root is open it carries the state when it closes.
+    if (state.closed) sendRunStateMarker(state, runState);
+  } catch (err) {
+    report(err, { fingerprint: "amund.tracing.mark_end" });
+  }
+}
+
+/**
+ * A framework run inside `state` stopped for an approval. The trace ends `ended_open`
+ * unless `clearInterruption` sees that run resumed first, the customer set an end state,
+ * or the trace failed. `key` identifies the framework run.
+ */
+export function noteInterruption(state: TraceState, key: object): void {
+  const pending = (state.pendingInterruptions ??= new Set());
+  const first = pending.size === 0;
+  pending.add(key);
+  // A streamed run is only known to be interrupted after its own trace has closed.
+  if (state.closed && first && state.runState !== "ended_open") {
+    if (finalRunState(state) === "ended_open") sendRunStateMarker(state, "ended_open");
+  }
+}
+
+/**
+ * The framework run `key` is being resumed inside `state`. A run restored from a string
+ * is a new object, so with one interruption pending that one is taken to be resumed.
+ */
+export function clearInterruption(state: TraceState, key: object): void {
+  const pending = state.pendingInterruptions;
+  if (pending === undefined) return;
+  if (!pending.delete(key) && pending.size === 1) pending.clear();
 }
 
 let pendingParentSpanId: string | undefined;

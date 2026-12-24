@@ -76,6 +76,8 @@ export interface AgentLike {
 /** Structural shape of a `RunResult`. */
 export interface RunResultLike {
   finalOutput?: unknown;
+  /** Tool approvals the run stopped for. Empty or absent when it ran to the end. */
+  interruptions?: unknown[];
   newItems?: Array<{ type?: string; [k: string]: unknown }>;
   usage?: {
     input_tokens?: number;

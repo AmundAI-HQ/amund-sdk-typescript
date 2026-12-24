@@ -34,7 +34,7 @@ export interface PromptRef {
 const warned = new Set<string>();
 
 /** One `console.warn` per kind per process — these sit in request paths. Never includes the value (it may be an id or PII). */
-function warnOnce(kind: string, message: string): void {
+export function warnOnce(kind: string, message: string): void {
   if (warned.has(kind)) return;
   warned.add(kind);
   try {

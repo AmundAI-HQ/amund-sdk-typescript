@@ -5,6 +5,8 @@
  * backend's `SpanType` choices are the source of truth.
  */
 
+import type { RunState, RunStateReason } from "./run-state";
+
 export const SpanType = {
   AGENT: "agent",
   LLM: "llm",
@@ -87,6 +89,15 @@ export interface SpanData {
    * Populated   → server skips classification and persists as-is.
    */
   context_segments?: ContextSegment[];
+  /**
+   * Set by the SDK on the one span that is the root of a run this process owns
+   * (EVAL-SETTLE-15). Sent as `amund.run.root`.
+   */
+  run_root?: true;
+  /** Set by the SDK run-state helpers (EVAL-SETTLE-03). Sent as `amund.run.state`. */
+  run_state?: RunState;
+  /** Only with `run_state: "waiting"`. Sent as `amund.run.state_reason`. */
+  run_state_reason?: RunStateReason;
 }
 
 export interface TraceFields {
