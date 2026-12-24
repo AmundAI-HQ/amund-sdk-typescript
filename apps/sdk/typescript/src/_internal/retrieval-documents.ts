@@ -7,6 +7,7 @@
  * field is additive — legacy keys stay on the span. Mirrors the Python SDK's
  * `amund.adapters._retrieval.build_documents`.
  */
+import { redactForCut } from "./redaction";
 
 export const MAX_DOCUMENTS = 10;
 export const MAX_CONTENT_BYTES = 2048;
@@ -21,8 +22,9 @@ export interface RetrievedDocument {
 }
 
 function truncateUtf8(content: string): { text: string; truncated: boolean } {
-  const bytes = new TextEncoder().encode(content);
+  let bytes = new TextEncoder().encode(content);
   if (bytes.length <= MAX_CONTENT_BYTES) return { text: content, truncated: false };
+  bytes = new TextEncoder().encode(redactForCut(content, MAX_CONTENT_BYTES));
   // Non-fatal decode drops a split trailing code point.
   const text = new TextDecoder("utf-8", { fatal: false })
     .decode(bytes.slice(0, MAX_CONTENT_BYTES))

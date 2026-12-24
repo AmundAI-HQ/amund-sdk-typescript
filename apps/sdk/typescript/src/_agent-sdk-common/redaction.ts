@@ -26,6 +26,7 @@
  * `anthropic/`. The duplication is small and the algorithms are stable.
  */
 
+import { redactForCut } from "../_internal/redaction";
 import { absorbErrorsSync } from "../_internal/errors";
 
 /* ------------------------------------------------------------------------ */
@@ -379,9 +380,10 @@ function truncateUtf8(text: string, maxBytes: number): string {
   if (maxBytes <= 0) return "";
   // Fast path: cheap upper bound.
   if (text.length <= maxBytes / 4) return text;
-  const bytes = utf8Encode(text);
+  let bytes = utf8Encode(text);
   if (bytes.length <= maxBytes) return text;
-  let cut = maxBytes;
+  bytes = utf8Encode(redactForCut(text, maxBytes));
+  let cut = Math.min(maxBytes, bytes.length);
   while (cut > 0 && (bytes[cut]! & 0xc0) === 0x80) {
     cut--;
   }

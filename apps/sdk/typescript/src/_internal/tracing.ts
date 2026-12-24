@@ -65,7 +65,12 @@ import { isLegacyTransport, isValidInternalSource } from "./env";
 import { emitTraceEntry, isOtelAvailable, withOtelSpanContext } from "./otel-provider";
 import { otelSpanIdFor } from "./span-ids";
 import { report, setRedactionConfig as setDiagnosticsRedactionConfig } from "./diagnostics";
-import { buildRedactionConfig, type RedactionConfig, redactValue } from "./redaction";
+import {
+  buildRedactionConfig,
+  type RedactionConfig,
+  redactValue,
+  setCutRedactionConfig,
+} from "./redaction";
 import { getGitRevision, getServiceVersion } from "./revision";
 import {
   _resetHarnessForTesting,
@@ -259,6 +264,7 @@ export function setRedactionConfig(config: RedactionConfig): void {
   // the same redaction as span content (SDKDIAG-02). Pushed rather than pulled
   // to keep diagnostics free of a cycle back into tracing.
   setDiagnosticsRedactionConfig(config);
+  setCutRedactionConfig(config);
 }
 
 export function getRedactionConfig(): RedactionConfig {

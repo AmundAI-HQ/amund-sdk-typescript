@@ -34,6 +34,7 @@
  * the wire payload (task descriptions, hook names, tool names).
  */
 
+import { redactForCut } from "../_internal/redaction";
 import { absorbErrorsSync } from "../_internal/errors";
 import type { ContextSegment, SpanData } from "../_internal/spans";
 import { startSpan, type SpanHandle } from "../_internal/tracing";
@@ -53,7 +54,7 @@ const MAX_DESCRIPTION_BYTES = 2048;
 /** Trim a string to `maxBytes` bytes (UTF-8 codepoint-safe at the JS-string level). */
 function truncate(value: string, maxBytes: number): string {
   if (value.length <= maxBytes) return value;
-  return `${value.slice(0, maxBytes)}…[truncated]`;
+  return `${redactForCut(value, maxBytes).slice(0, maxBytes)}…[truncated]`;
 }
 
 function requireNonEmpty(value: unknown, field: string): string {
