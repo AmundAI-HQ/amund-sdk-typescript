@@ -29,17 +29,22 @@ afterEach(() => {
 });
 
 describe("malformed API key", () => {
-  it.each(["mhq_bad key", "mhq_bad\nkey", "mhq_bad\r\nkey", "mhq_\x00key", "mhq_\x7fkey"])(
-    "init() warns once, without the key, and does not throw (%j)",
-    (apiKey) => {
-      expect(() => amund.init({ apiKey })).not.toThrow();
-      amund.init({ apiKey });
-      expect(lines()).toHaveLength(1);
-      expect(lines()[0]).toContain("space or line break");
-      expect(lines()[0]).toContain("tracing is off");
-      expect(lines()[0]).not.toContain("mhq_");
-    },
-  );
+  it.each([
+    "mhq_bad key",
+    "mhq_bad\nkey",
+    "mhq_bad\r\nkey",
+    "mhq_\x00key",
+    "mhq_\x7fkey",
+    "mhq_ab\u2022\u2022\u2022\u2022", // copied while masked
+    "mhq_ab\u200bcd", // zero-width space
+  ])("init() warns once, without the key, and does not throw (%j)", (apiKey) => {
+    expect(() => amund.init({ apiKey })).not.toThrow();
+    amund.init({ apiKey });
+    expect(lines()).toHaveLength(1);
+    expect(lines()[0]).toContain("space or line break");
+    expect(lines()[0]).toContain("tracing is off");
+    expect(lines()[0]).not.toContain("mhq_");
+  });
 
   it("in AMUND_API_KEY never reaches the host app, whichever call comes first", async () => {
     process.env.AMUND_API_KEY = "mhq_bad key"; // pragma: allowlist secret
