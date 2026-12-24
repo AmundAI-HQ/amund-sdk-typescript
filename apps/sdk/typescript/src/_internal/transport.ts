@@ -367,6 +367,8 @@ export class BatchTransport {
   private spansSent = 0;
   private spansDropped = 0;
   private inFlightCount = 0;
+  /** Spans the OTLP trace exporter is sending; `flush()` below waits only for this queue. */
+  private traceSpansInFlight = 0;
   private lastExportError: string | null = null;
   private lastExportErrorAt: number | null = null;
   private lastExportSuccessAt: number | null = null;
@@ -394,12 +396,35 @@ export class BatchTransport {
     }
   }
 
-  private recordDeliverySent(count: number): void {
+  /** Called by the OTLP trace exporter as a send starts (+n) and ends (-n). */
+  recordTraceInFlight(delta: number): void {
+    this.traceSpansInFlight += delta;
+  }
+
+  /**
+   * Flush this queue, then the OTLP trace pipeline, within one deadline.
+   * `true` iff nothing was dropped or still being sent at the end.
+   */
+  async flushWithTraces(flushTraces: () => Promise<void>, timeoutMs?: number): Promise<boolean> {
+    const deadline = Date.now() + Math.max(0, timeoutMs ?? this.flushTimeoutMs);
+    const dropsBefore = this.spansDropped;
+    const ok = await this.flush(timeoutMs);
+    try {
+      await withDeadline(flushTraces(), deadline);
+    } catch {
+      return false;
+    }
+    // OTel's forceFlush() does not wait for a batch its own timer already started.
+    while (this.traceSpansInFlight > 0 && Date.now() < deadline) await sleepUntil(10, deadline);
+    return ok && this.traceSpansInFlight === 0 && this.spansDropped === dropsBefore;
+  }
+
+  recordDeliverySent(count: number): void {
     this.spansSent += count;
     this.lastExportSuccessAt = Date.now() / 1000;
   }
 
-  private recordDeliveryDrop(count: number, error: string): void {
+  recordDeliveryDrop(count: number, error: string): void {
     this.spansDropped += count;
     const safe = redactSecretAssignments(error || "export_failed").slice(0, 256);
     this.lastExportError = safe;
@@ -411,7 +436,7 @@ export class BatchTransport {
     return {
       spansSent: this.spansSent,
       spansDropped: this.spansDropped,
-      inFlight: this.inFlightCount,
+      inFlight: this.inFlightCount + this.traceSpansInFlight,
       queued: this.queue.length,
       lastExportError: this.lastExportError,
       lastExportErrorAt: this.lastExportErrorAt,
