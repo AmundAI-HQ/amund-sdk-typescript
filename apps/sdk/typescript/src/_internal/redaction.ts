@@ -111,19 +111,24 @@ const SECRET_ASSIGNMENT_KEYS =
   "password|passwd|pwd|client[-_]?secret|secret[-_]?key|" +
   "private[-_]?key|access[-_]?key|api[-_]?key|auth[-_]?token|" +
   "access[-_]?token|refresh[-_]?token|id[-_]?token|session[-_]?token|" +
-  "authorization|credentials?";
+  "authorization|credentials?|" +
+  // A key named exactly `token`, only when its value looks like a credential:
+  // 16+ characters, no spaces, with a digit. Log-prob entries use the same key
+  // for words (`"token": "Hello"`), and token counts are numbers.
+  "(?<=[\"'])token(?=\\\\*[\"']\\s*:\\s*\\\\*[\"'](?=[^\\s\"'\\\\]*\\d)[A-Za-z0-9._~+/=-]{16})";
 
 export const SECRET_ASSIGNMENT_SOURCE =
   // Branch 1 (amund-agile#610): quoted key (plain, escaped or double-encoded
   // JSON / dict). Group 1 captures `<key><quote><sep><ws>` and group 2
   // captures the quote delimiter (`"`, `\"`, `\\\"`, `'`). The replacer keeps
   // group 1 and wraps `[REDACTED:secret]` in group 2 so JSON stays valid.
+  // `\2[^"]*$` is a value that was cut before its closing quote.
   "((?:(?:" +
   SECRET_ASSIGNMENT_KEYS +
   ")|\\bsecret(?=(?:\\\\*\"|')\\s*=))" +
   "(\\\\*\"|')\\s*[=:]\\s*)" +
   "(?:bearer\\s+)?" +
-  '(?:"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|\\2[^"]*?(?<!\\\\)\\2|\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]]+)' +
+  '(?:"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|\\2[^"]*?(?<!\\\\)\\2|\\2[^"]*$|\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]]+)' +
   "|" +
   // Branch 2: unquoted key (`password=hunter2`, `client_secret: abcd1234`,
   // `authorization: Bearer ...`). Bare `secret` requires `=`, because with
@@ -136,9 +141,58 @@ export const SECRET_ASSIGNMENT_SOURCE =
 
 const SECRET_KEY_NAME_RE = new RegExp(`(?:${SECRET_ASSIGNMENT_KEYS})$`, "i");
 
-/** True when an object key names a secret field (e.g. `password`, `api_key`, `PGPASSWORD`). */
-function isSecretKeyName(key: string): boolean {
+const TOKEN_VALUE_RE = /^(?=\S*\d)[A-Za-z0-9._~+/=-]{16}/;
+
+/** True when an object entry holds a secret, judged as the text pattern does. */
+function isSecretEntry(key: string, value: unknown): boolean {
+  if (key.toLowerCase() === "token") {
+    return typeof value === "string" && TOKEN_VALUE_RE.test(value);
+  }
   return SECRET_KEY_NAME_RE.test(key);
+}
+
+/** A secret-named JSON key whose value is an object or list. */
+const SECRET_CONTAINER_SOURCE = `(?:${SECRET_ASSIGNMENT_KEYS})(\\\\*")\\s*:\\s*[\\[{]`;
+const SECRET_CONTAINER_RE = new RegExp(SECRET_CONTAINER_SOURCE, "i");
+
+/**
+ * Replace an object or list under a secret-named JSON key, as a whole.
+ *
+ * `secret_assignment` would take only its opening bracket and leave the
+ * contents. Works on text, so it also covers JSON that was shortened (no
+ * closing bracket: everything to the end goes) and JSON inside a JSON string.
+ */
+function redactSecretContainers(s: string, replacement: string): string {
+  const containerRe = new RegExp(SECRET_CONTAINER_SOURCE, "gi");
+  let out = "";
+  let pos = 0;
+  for (;;) {
+    containerRe.lastIndex = pos;
+    const match = containerRe.exec(s);
+    if (match === null) return out + s.slice(pos);
+    const quote = match[1] ?? '"';
+    // Backslashes before a quote at this nesting level: 0, 1, 3, ...
+    const level = quote.length - 1;
+    const tokenRe = /\\*"|[[\]{}]/g;
+    tokenRe.lastIndex = containerRe.lastIndex;
+    let depth = 1;
+    let inString = false;
+    let end = s.length;
+    for (let token = tokenRe.exec(s); token !== null; token = tokenRe.exec(s)) {
+      const text = token[0];
+      if (text.endsWith('"')) {
+        if ((text.length - 1) % (2 * level + 2) === level) inString = !inString;
+      } else if (!inString) {
+        depth += text === "[" || text === "{" ? 1 : -1;
+        if (depth === 0) {
+          end = tokenRe.lastIndex;
+          break;
+        }
+      }
+    }
+    out += s.slice(pos, containerRe.lastIndex - 1) + quote + replacement + quote;
+    pos = end;
+  }
 }
 
 /**
@@ -520,12 +574,15 @@ export function redactString(
       } else if (key === "aadhaar_in") {
         text = text.replace(re, (m) => (verhoeffValid(m) ? replacement : m));
       } else if (key === "secret_assignment") {
-        text = text.replace(re, (_m, prefix: string | undefined, quote: string | undefined) => {
-          if (prefix !== undefined && quote !== undefined) {
-            return `${prefix}${quote}${replacement}${quote}`;
-          }
-          return replacement;
-        });
+        text = redactSecretContainers(text, replacement).replace(
+          re,
+          (_m, prefix: string | undefined, quote: string | undefined) => {
+            if (prefix !== undefined && quote !== undefined) {
+              return `${prefix}${quote}${replacement}${quote}`;
+            }
+            return replacement;
+          },
+        );
       } else {
         text = text.replace(re, replacement);
       }
@@ -601,7 +658,7 @@ export function redactValue(
     if (proto === Object.prototype || proto === null) {
       const out: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-        const childSecret = underSecretKey || isSecretKeyName(k);
+        const childSecret = underSecretKey || isSecretEntry(k, v);
         out[k] = redactValue(v, config, depth + 1, childSecret);
       }
       return out;
@@ -614,8 +671,6 @@ export function redactValue(
 /* ------------------------------------------------------------------------ */
 /*  JSON text                                                                */
 /* ------------------------------------------------------------------------ */
-
-const SECRET_CONTAINER_RE = new RegExp(`(?:${SECRET_ASSIGNMENT_KEYS})"\\s*:\\s*[\\[{]`, "i");
 
 /**
  * Redact a string that may be serialized JSON. When a key such as

@@ -6,6 +6,7 @@ import { capBytes } from "../src/_internal/otel-provider";
 import {
   buildRedactionConfig,
   redactForCut,
+  redactValue,
   redactJsonText,
   redactString,
   setCutRedactionConfig,
@@ -103,4 +104,61 @@ it.each([
   ["url login", "postgres://app:" + BODY + "@db/orders", `${KEY}db/orders`],
 ])("redacts the %s format", (_name, text, expected) => {
   expect(redactString(text, buildRedactionConfig())).toBe(expected);
+});
+
+// amund-agile#648: the same cases run against the Python SDK and the server.
+const TOKEN = "f4k3".repeat(6); // fabricated
+const CONTENTS = "sess-value-1";
+const SECRET = "[REDACTED:secret]";
+
+it.each([
+  // Shortened: no closing bracket, so everything after the key goes.
+  [
+    `{"a": 1, "credentials": {"user": "${CONTENTS}", "x": ["${CONTENTS}`,
+    `{"a": 1, "credentials": "${SECRET}"`,
+  ],
+  // Whole: only the container goes. Brackets inside strings do not count.
+  [
+    `x {"credentials": {"u": "}]\\"}", "v": "${CONTENTS}"}, "n": 1}`,
+    `x {"credentials": "${SECRET}", "n": 1}`,
+  ],
+  [
+    `x {"api_keys": 2, "auth_token": ["${CONTENTS}", {"b": []}], "n": 1}`,
+    `x {"api_keys": 2, "auth_token": "${SECRET}", "n": 1}`,
+  ],
+  // JSON inside a JSON string.
+  [
+    `{"body": "{\\"credentials\\": {\\"u\\": \\"}${CONTENTS}\\"}, \\"n\\": 1}"}`,
+    `{"body": "{\\"credentials\\": \\"${SECRET}\\", \\"n\\": 1}"}`,
+  ],
+  // A value cut before its closing quote.
+  [`{"password": "two words ${CONTENTS}`, `{"password": "${SECRET}"`], // pragma: allowlist secret
+  // A field named only "token".
+  [`{"token": "${TOKEN}"}`, `{"token": "${SECRET}"}`],
+  [`{"token": "${TOKEN}`, `{"token": "${SECRET}"`],
+  [`{\\"token\\": \\"${TOKEN}\\"}`, `{\\"token\\": \\"${SECRET}\\"}`],
+])("secret JSON values do not survive: %s", (text, expected) => {
+  expect(redactString(text, buildRedactionConfig(), new Set(["secret_assignment"]))).toBe(expected);
+});
+
+it.each([
+  '{"token": "Hello", "logprob": -0.1, "bytes": [72]}',
+  '{"token": " internationalization"}',
+  '{"token": "internationalization"}',
+  '{"token": 1234567890123456, "max_tokens": 4096}',
+  `{"next_token": "${TOKEN}", "tokens": {"input": 5}}`,
+])("ordinary token fields are kept: %s", (text) => {
+  expect(redactString(text, buildRedactionConfig(), new Set(["secret_assignment"]))).toBe(text);
+});
+
+it("handles a token key in a structured value", () => {
+  const value = { token: TOKEN, logprobs: [{ token: "Hello" }], usage: { token: 5 } };
+  expect(redactValue(value, buildRedactionConfig())).toEqual({ ...value, token: SECRET });
+});
+
+it("keeps contents under a secret key out of a shortened payload", () => {
+  const raw = JSON.stringify({ credentials: { user: CONTENTS }, text: "x".repeat(5000) });
+  const out = redactForCut(raw, 1000).slice(0, 1000);
+  expect(out).not.toContain(CONTENTS);
+  expect(out).toContain("xxxx");
 });
