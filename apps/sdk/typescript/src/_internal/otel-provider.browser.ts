@@ -94,6 +94,11 @@ export class OtelEngine {
 
   async flush(): Promise<void> {}
 
+  /** Always 0: browser traces wait in the JSON transport's own queue. */
+  queuedSpans(): number {
+    return 0;
+  }
+
   resolveSampled(traceIdHex: string): boolean {
     void traceIdHex;
     // Sampling in the browser is decided by the JSON transport path, which

@@ -7,7 +7,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as amund from "../src/index";
 
@@ -35,6 +35,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   amund._resetForTesting();
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
@@ -103,5 +104,31 @@ describe("trace delivery reporting", () => {
     await runOnce();
     await expect(amund.flush()).resolves.toBe(false);
     expect(amund.deliveryStats()).toMatchObject({ spansDropped: 2, inFlight: 0 });
+  });
+
+  it("counts waiting spans as queued", async () => {
+    init();
+    await runOnce();
+    expect(amund.deliveryStats().queued).toBe(2);
+    await expect(amund.flush()).resolves.toBe(true);
+    expect(amund.deliveryStats().queued).toBe(0);
+  });
+
+  it("counts spans lost to a full queue", async () => {
+    vi.stubEnv("AMUND_MAX_QUEUE_SIZE", "20");
+    vi.stubEnv("AMUND_MAX_BATCH_SIZE", "10");
+    init();
+    await amund.run("overflow-test", async () => {
+      for (let i = 0; i < 99; i++) amund.span({ name: "step" }, () => i);
+    });
+    // The first 10 leave as a batch at once, the next 20 fill the queue, the other 70 are lost.
+    expect(amund.deliveryStats()).toMatchObject({
+      inFlight: 10,
+      queued: 20,
+      spansDropped: 70,
+      lastExportError: "queue_full",
+    });
+    await amund.flush();
+    expect(amund.deliveryStats()).toMatchObject({ spansSent: 30, spansDropped: 70, queued: 0 });
   });
 });

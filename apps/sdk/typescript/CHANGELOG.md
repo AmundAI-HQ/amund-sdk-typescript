@@ -26,6 +26,9 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ### Fixed
 
+- **Spans lost because the sending queue is full are now counted.** They were discarded without a word. They now
+  show in `spansDropped` with `lastExportError` set to `queue_full`, and log a warning. `queued` now includes
+  spans waiting to be sent. The queue holds 2,048 spans by default; set `AMUND_MAX_QUEUE_SIZE` to raise it.
 - **Nested spans and database spans are no longer sent as if their parent were in another service.**
   Their OTLP flags said the parent was remote, which marks the start of a run.
 

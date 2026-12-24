@@ -97,6 +97,7 @@ import {
   report,
   REASON_AUTH_REJECTED,
   REASON_ENDPOINT_REJECTED,
+  REASON_QUEUE_FULL,
   REASON_QUOTA_REJECTED,
   REASON_RETRY_EXHAUSTED,
   REASON_SEND_FAILED,
@@ -609,6 +610,51 @@ class ResultCapturingExporter implements SpanExporter {
   }
 }
 
+/**
+ * Batch processor that counts its queue and what a full queue loses. The stock one discards the
+ * newest span when full and only logs it to OTel's own debug channel. What is kept is unchanged.
+ *
+ * The count matches the stock queue exactly: it hands a batch to `export()` in the same tick it
+ * takes it off the queue.
+ */
+class QueueCountingSpanProcessor extends BatchSpanProcessor {
+  queuedSpans = 0;
+
+  constructor(
+    exporter: SpanExporter,
+    private readonly limits: {
+      maxQueueSize: number;
+      scheduledDelayMillis: number;
+      maxExportBatchSize: number;
+    },
+    private readonly delivery?: DeliveryRecorder,
+  ) {
+    super(
+      {
+        export: (spans, resultCallback) => {
+          this.queuedSpans -= spans.length;
+          exporter.export(spans, resultCallback);
+        },
+        shutdown: () => exporter.shutdown(),
+        forceFlush: () => exporter.forceFlush?.() ?? Promise.resolve(),
+      },
+      { ...limits },
+    );
+  }
+
+  override onEnd(span: ReadableSpan): void {
+    if ((span.spanContext().traceFlags & TraceFlags.SAMPLED) !== 0) {
+      if (this.queuedSpans < this.limits.maxQueueSize) {
+        this.queuedSpans += 1;
+      } else {
+        this.delivery?.recordDeliveryDrop(1, REASON_QUEUE_FULL);
+        recordDrop(REASON_QUEUE_FULL, "span");
+      }
+    }
+    super.onEnd(span);
+  }
+}
+
 /** Preserve the IDs already propagated to live DB instrumentation. */
 class AmundIdGenerator extends RandomIdGenerator {
   nextSpanId: string | undefined;
@@ -621,6 +667,7 @@ class AmundIdGenerator extends RandomIdGenerator {
 export class OtelEngine {
   provider: NodeTracerProvider | null = null;
   tracer: OtelTracer | null = null;
+  private processor: QueueCountingSpanProcessor | null = null;
   sampleRate = 1.0;
   recorder: RecordingSpanExporter | null = null;
   maxFieldBytes: number = DEFAULT_MAX_FIELD_BYTES;
@@ -675,13 +722,16 @@ export class OtelEngine {
 
     this.recorder = opts.captureForTests ? new RecordingSpanExporter() : null;
 
-    const spanProcessors: SpanProcessor[] = [
-      new BatchSpanProcessor(exporter, {
+    this.processor = new QueueCountingSpanProcessor(
+      exporter,
+      {
         maxQueueSize: opts.maxQueueSize,
         scheduledDelayMillis: opts.scheduleDelayMillis,
         maxExportBatchSize: opts.maxExportBatchSize,
-      }),
-    ];
+      },
+      opts.delivery,
+    );
+    const spanProcessors: SpanProcessor[] = [this.processor];
     if (this.recorder !== null) {
       // Second processor: independent in-memory capture so tests can
       // inspect exported spans without a live collector. Runs its own
@@ -716,6 +766,7 @@ export class OtelEngine {
       });
       this.provider = null;
       this.tracer = null;
+      this.processor = null;
     }
   }
 
@@ -731,6 +782,7 @@ export class OtelEngine {
   resetForTesting(): void {
     this.provider = null;
     this.tracer = null;
+    this.processor = null;
     this.recorder = null;
   }
 
@@ -753,6 +805,11 @@ export class OtelEngine {
     if (this.tracer === null) return null;
     ensureGlobalContextManager();
     return this.tracer;
+  }
+
+  /** Spans waiting to be sent. */
+  queuedSpans(): number {
+    return this.processor?.queuedSpans ?? 0;
   }
 
   /** Block until in-flight exports finish (or the timeout elapses). */
