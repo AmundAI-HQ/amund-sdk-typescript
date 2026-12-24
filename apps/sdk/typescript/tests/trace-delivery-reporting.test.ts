@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { OtelEngine } from "../src/_internal/otel-provider";
 import * as amund from "../src/index";
 
 let server: Server;
@@ -130,5 +131,71 @@ describe("trace delivery reporting", () => {
     });
     await amund.flush();
     expect(amund.deliveryStats()).toMatchObject({ spansSent: 30, spansDropped: 70, queued: 0 });
+  });
+
+  it("waits for a slow answer", async () => {
+    // Dev ingest answered in 4 to 7s under load; giving up at 4s reported saved spans as dropped.
+    delayMs = 4_600;
+    init();
+    await runOnce();
+    await expect(amund.flush()).resolves.toBe(true);
+    expect(amund.deliveryStats()).toMatchObject({ spansSent: 2, spansDropped: 0 });
+  }, 12_000);
+
+  describe("with short limits", () => {
+    const drops: string[] = [];
+    let settled: Promise<void>;
+
+    function engineWith(timeoutMillis: number, answerTimeoutMillis: number): OtelEngine {
+      drops.length = 0;
+      const engine = new OtelEngine();
+      settled = new Promise((resolve) => {
+        engine.configure({
+          endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/otlp/v1/traces`,
+          apiKey: "mhq_test_key", // pragma: allowlist secret
+          sampleRate: 1,
+          scheduleDelayMillis: 60_000,
+          maxQueueSize: 100,
+          maxExportBatchSize: 10,
+          maxFieldBytes: 1_000,
+          timeoutMillis,
+          answerTimeoutMillis,
+          redactionConfig: null,
+          delivery: {
+            recordTraceInFlight: () => {},
+            recordDeliverySent: () => resolve(),
+            recordDeliveryDrop: (_count, error) => {
+              drops.push(error);
+              resolve();
+            },
+          },
+        });
+      });
+      engine.getTracer()?.startSpan("s").end();
+      return engine;
+    }
+
+    it("does not report a missing answer as unreachable", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      delayMs = 1_000;
+      await engineWith(200, 400).flush();
+      expect(drops).toEqual(["timed out (may have been received)"]);
+      const text = warn.mock.calls.flat().join("\n");
+      warn.mockRestore();
+      expect(text).toContain("may have been received");
+      expect(text).not.toContain("unreachable");
+    });
+
+    it("does not wait for a slow answer at exit", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      delayMs = 5_000;
+      const engine = engineWith(300, 4_000);
+      const started = Date.now();
+      engine.shutdown();
+      await settled;
+      expect(Date.now() - started).toBeLessThan(2_000);
+      expect(drops).toHaveLength(1);
+      vi.restoreAllMocks();
+    });
   });
 });

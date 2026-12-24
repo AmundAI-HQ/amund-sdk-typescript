@@ -479,12 +479,12 @@ function buildSingleton(opts: InitOptions, redaction: RedactionConfig): Singleto
       maxQueueSize: getMaxQueueSize(),
       maxExportBatchSize: getMaxBatchSize(),
       maxFieldBytes: getMaxFieldBytes(),
-      // 10s (not the exporter's un-overridden 30s ceiling): a genuine
-      // network blip still gets several retries with backoff; a fully dead
-      // endpoint fails within a bounded, shutdown-friendly window instead
-      // of the library's full 30s ceiling. Mirrors the Python SDK.
-      // Shortened 10s -> 4s (offshore QA 2026-11-12): a dead endpoint held process exit ~12s.
+      // Retries. Short, so a dead endpoint does not hold process exit (offshore QA 2026-11-12:
+      // ~12s at 10s). Mirrors the Python SDK.
       timeoutMillis: 4_000,
+      // Waiting for the answer once connected. Longer, because a busy API still saves spans it is
+      // slow to answer for. Not used at exit.
+      answerTimeoutMillis: 10_000,
       redactionConfig: redaction,
       gitRevision: identity.gitRevision,
       serviceVersion: identity.serviceVersion,

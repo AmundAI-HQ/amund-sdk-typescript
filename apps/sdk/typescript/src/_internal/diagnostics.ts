@@ -140,6 +140,8 @@ export interface DropDetail {
   host?: string;
   /** The send failed at the network layer (DNS, refused, reset, timeout), not with an HTTP answer. */
   unreachable?: boolean;
+  /** The data was sent but not answered in time, so the server may have saved it. */
+  timedOut?: boolean;
 }
 
 const NETWORK_ERROR_PATTERN =
@@ -190,6 +192,9 @@ export function dropWarning(
   if (reason === REASON_AUTH_REJECTED) {
     const status = detail?.status ?? "401/403";
     return `amund: Amund rejected the API key (${status}): ${count} dropped. Check AMUND_API_KEY or get a new key in Settings → API keys.`;
+  }
+  if (detail?.timedOut) {
+    return `amund: no answer from the Amund API in time: ${count} counted as dropped, but they may have been received.`;
   }
   if (detail?.unreachable && (reason === REASON_RETRY_EXHAUSTED || reason === REASON_SEND_FAILED)) {
     const host = detail.host ?? "the Amund API";
