@@ -12,6 +12,15 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A short script no longer reports traces as lost because Amund is slow to answer while it exits.** Process exit now
+  waits up to 10 seconds for an answer, as `flush()` does, if Amund accepted the connection.
+- **A host that never accepts the connection is given up on after 4 seconds.** The time limit only started once
+  connected, so a blocked network could hold up `flush()` and process exit for much longer.
+- Logs, `track()` events and browser traces now wait up to 9 seconds for an answer. They gave up after 5 seconds and sent
+  the same data again while Amund could still be saving it.
+
 ## [0.13.7] — 2026-12-24
 
 ### Security

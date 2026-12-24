@@ -479,11 +479,11 @@ function buildSingleton(opts: InitOptions, redaction: RedactionConfig): Singleto
       maxQueueSize: getMaxQueueSize(),
       maxExportBatchSize: getMaxBatchSize(),
       maxFieldBytes: getMaxFieldBytes(),
-      // Retries. Short, so a dead endpoint does not hold process exit (offshore QA 2026-11-12:
+      // Connecting and retries. Short, so a dead endpoint does not hold process exit (offshore QA 2026-11-12:
       // ~12s at 10s). Mirrors the Python SDK.
       timeoutMillis: 4_000,
       // Waiting for the answer once connected. Longer, because a busy API still saves spans it is
-      // slow to answer for. Not used at exit.
+      // slow to answer for. Also at exit: only a host that did connect is waited for.
       answerTimeoutMillis: 10_000,
       redactionConfig: redaction,
       gitRevision: identity.gitRevision,
