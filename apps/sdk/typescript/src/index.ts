@@ -77,6 +77,8 @@ import {
   linkRecord as _linkRecord,
   setAgentVersionDefault,
   setCaptureEndUser,
+  markEnd as _markEnd,
+  markWaiting as _markWaiting,
   setContext as _setContext,
   setOutcome as _setOutcome,
   setProcessId as _setProcessId,
@@ -94,6 +96,8 @@ import {
   spanSync as _spanSync,
   _resetForTesting as _resetTracingForTesting,
 } from "./_internal/tracing";
+import type { RunStateReason } from "./_internal/run-state";
+export type { RunStateReason } from "./_internal/run-state";
 import { isQueueConsumerEnabled } from "./_internal/env";
 import {
   continueFromBullMqJob as _continueFromBullMqJob,
@@ -657,6 +661,7 @@ export const record = absorbErrorsSync(
       cost_usd: rec.cost,
       error_message: rec.errorMessage,
       metadata: rec.metadata,
+      run_root: true,
     };
 
     const traceFields: TraceFields = {
@@ -800,6 +805,56 @@ export function linkRecord(keyType: string, keyValue: string | number): void {
  */
 export function setProcessId(processId: string): void {
   _setProcessId(processId);
+}
+
+/**
+ * Tell Amund the active run is waiting and will continue: on a person (`"human"`), on
+ * another system (`"external"`) or for a set time (`"scheduled"`). It is sent straight
+ * away, before the run ends, so the run is not scored while it waits.
+ *
+ *     amund.markWaiting("human");
+ *     const approved = await waitForApproval();
+ *
+ * Call it from inside the run that stays open. When that run ends normally it no longer
+ * counts as waiting. If the run ends now and the work continues in a later one, call
+ * `markEndedOpen()` instead.
+ *
+ * Any other reason is dropped with a one-time warning and the run is still marked as
+ * waiting. Does not block. No-op outside an active trace; never throws. Mirrors Python's
+ * `amund.mark_waiting()`.
+ *
+ * @experimental The name, the arguments and what Amund does with the state may change.
+ */
+export function markWaiting(reason: RunStateReason): void {
+  _markWaiting(reason);
+}
+
+/**
+ * Tell Amund the active run has finished its work. Only needed when the end of the run
+ * does not say so by itself. Sent with the run's root span when the run ends. It does not
+ * set an outcome (see `setOutcome()`), and a run that throws is still recorded as failed.
+ *
+ * The last call to `markWaiting()`, `markDone()` or `markEndedOpen()` in a run wins. No-op
+ * outside an active trace; never throws. Mirrors Python's `amund.mark_done()`.
+ *
+ * @experimental The name and what Amund does with the state may change.
+ */
+export function markDone(): void {
+  _markEnd("done");
+}
+
+/**
+ * Tell Amund the active run is ending while its work is not finished, for example when it
+ * returns to ask for an approval and a later run picks the work up. Sent with the run's
+ * root span when the run ends. The run is scored as part of a longer case.
+ *
+ * The last call to `markWaiting()`, `markDone()` or `markEndedOpen()` in a run wins. No-op
+ * outside an active trace; never throws. Mirrors Python's `amund.mark_ended_open()`.
+ *
+ * @experimental The name and what Amund does with the state may change.
+ */
+export function markEndedOpen(): void {
+  _markEnd("ended_open");
 }
 
 /**

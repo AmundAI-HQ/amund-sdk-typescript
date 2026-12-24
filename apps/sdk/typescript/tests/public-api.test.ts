@@ -81,6 +81,9 @@ describe("public API surface", () => {
     expect(typeof amund.extractTraceparent).toBe("function");
     expect(typeof amund.linkRecord).toBe("function");
     expect(typeof amund.setPrompt).toBe("function");
+    expect(typeof amund.markWaiting).toBe("function");
+    expect(typeof amund.markDone).toBe("function");
+    expect(typeof amund.markEndedOpen).toBe("function");
     expect(typeof amund.version).toBe("string");
   });
 });

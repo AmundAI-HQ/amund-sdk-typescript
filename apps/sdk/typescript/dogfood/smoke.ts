@@ -189,6 +189,83 @@ async function assertSpanTypesAccepted(
   console.log(`[smoke] span-type matrix OK — deployed backend accepts: ${knownTypes}`);
 }
 
+/** POST captured JSON payloads and exit unless the backend accepts every trace in them. */
+async function postAccepted(
+  label: string,
+  events: CapturedPayload[],
+  endpoint: string,
+  apiKey: string,
+): Promise<void> {
+  for (const payload of wrapForReplay(events)) {
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "User-Agent": "amund-ts-sdk-smoke/1.0",
+      },
+      body: JSON.stringify(payload),
+    });
+    const text = await resp.text();
+    let body: BatchResponse;
+    try {
+      body = JSON.parse(text) as BatchResponse;
+    } catch {
+      console.error(
+        `[smoke] ❌ ${label} — non-JSON response (HTTP ${resp.status}):\n${text.slice(0, 800)}`,
+      );
+      process.exit(1);
+    }
+    if (resp.status === 401 || resp.status === 403) {
+      console.error(
+        `[smoke] ❌ CREDENTIAL PROBLEM, NOT A CODE PROBLEM — HTTP ${resp.status} from ${endpoint}\n` +
+          `  See the identical note in the replay loop below for the fix.`,
+      );
+      process.exit(2);
+    }
+    const accepted = typeof body.accepted === "number" ? body.accepted : 0;
+    const rejected = typeof body.rejected === "number" ? body.rejected : 0;
+    if ((resp.status !== 200 && resp.status !== 202) || rejected > 0 || accepted < 1) {
+      console.error(
+        `[smoke] ❌ ${label} REJECTED by ${endpoint} (HTTP ${resp.status}, ` +
+          `accepted=${accepted}, rejected=${rejected}): ${JSON.stringify(body.errors ?? body)}`,
+      );
+      process.exit(1);
+    }
+  }
+}
+
+/**
+ * Assert the run-state fields are on the wire and accepted (EVAL-SETTLE-03, -09, -15). The
+ * `waiting` marker has to be a child of the root, or the run would report two roots.
+ */
+async function assertRunStateAccepted(
+  events: CapturedPayload[],
+  endpoint: string,
+  apiKey: string,
+): Promise<void> {
+  const spans = events.flatMap((event) =>
+    ((event as { traces?: Array<{ spans: Array<Record<string, unknown>> }> }).traces ?? []).flatMap(
+      (entry) => entry.spans,
+    ),
+  );
+  const meta = (s?: Record<string, unknown>): Record<string, unknown> =>
+    (s?.metadata as Record<string, unknown> | undefined) ?? {};
+  const roots = spans.filter((s) => meta(s)["amund.run.root"] === true);
+  const waiting = spans.find((s) => meta(s)["amund.run.state"] === "waiting");
+  const problems: string[] = [];
+  if (roots.length !== 1) problems.push(`amund.run.root on ${roots.length} span(s), expected 1`);
+  if (meta(roots[0])["amund.run.state"] !== "ended_open") problems.push("ended_open on the root");
+  if (meta(waiting)["amund.run.state_reason"] !== "human") problems.push("waiting with its reason");
+  if (!waiting?.parent_span_id) problems.push("waiting marker has no parent");
+  if (problems.length > 0) {
+    console.error(`[smoke] FAIL — run state missing from the payload: ${problems.join("; ")}`);
+    process.exit(1);
+  }
+  await postAccepted("run state", events, endpoint, apiKey);
+  console.log("[smoke] run state OK — root, waiting marker and ended_open accepted");
+}
+
 /**
  * Assert the Anthropic adapter's `llm` span exists, is populated, and is
  * accepted by the deployed backend (MHQ-1052). Strict — a failure here is a
@@ -233,43 +310,7 @@ async function assertAnthropicLlmSpanAccepted(
     process.exit(1);
   }
 
-  for (const payload of wrapForReplay(events)) {
-    const resp = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "User-Agent": "amund-ts-sdk-smoke/1.0",
-      },
-      body: JSON.stringify(payload),
-    });
-    const text = await resp.text();
-    let body: BatchResponse;
-    try {
-      body = JSON.parse(text) as BatchResponse;
-    } catch {
-      console.error(
-        `[smoke] ❌ anthropic llm span — non-JSON response (HTTP ${resp.status}):\n${text.slice(0, 800)}`,
-      );
-      process.exit(1);
-    }
-    if (resp.status === 401 || resp.status === 403) {
-      console.error(
-        `[smoke] ❌ CREDENTIAL PROBLEM, NOT A CODE PROBLEM — HTTP ${resp.status} from ${endpoint}\n` +
-          `  See the identical note in the replay loop below for the fix.`,
-      );
-      process.exit(2);
-    }
-    const accepted = typeof body.accepted === "number" ? body.accepted : 0;
-    const rejected = typeof body.rejected === "number" ? body.rejected : 0;
-    if ((resp.status !== 200 && resp.status !== 202) || rejected > 0 || accepted < 1) {
-      console.error(
-        `[smoke] ❌ anthropic llm span REJECTED by ${endpoint} (HTTP ${resp.status}, ` +
-          `accepted=${accepted}, rejected=${rejected}): ${JSON.stringify(body.errors ?? body)}`,
-      );
-      process.exit(1);
-    }
-  }
+  await postAccepted("anthropic llm span", events, endpoint, apiKey);
   console.log(
     `[smoke] anthropic adapter OK — llm span accepted with model=${String(llm.model)} ` +
       `tokens=${String(llm.input_tokens)}/${String(llm.output_tokens)} cost_usd=${String(llm.cost_usd)}`,
@@ -564,6 +605,23 @@ async function main(): Promise<void> {
     );
     process.exit(1);
   }
+
+  // 2h. Run state (EVAL-SETTLE-03, -09, -15): `amund.run.root`, `amund.run.state` and
+  //     `amund.run.state_reason`. On the JSON path, like 2e and 2f, because that payload can be
+  //     read here: OTLP answers 200 whether or not the attributes were sent. The OTLP spelling
+  //     is covered by tests/run-state.test.ts.
+  const runStateStart = captured.length;
+  process.env.AMUND_LEGACY_TRANSPORT = "1";
+  try {
+    await amund.runTraced({ agentName: "smoke-run-state" }, async () => {
+      amund.markWaiting("human");
+      amund.markEndedOpen();
+      return null;
+    });
+  } finally {
+    delete process.env.AMUND_LEGACY_TRANSPORT;
+  }
+  await assertRunStateAccepted(captured.splice(runStateStart), endpoint, apiKey);
 
   // 2b. Payload-shape matrix (MHQ-812). A span payload is an arbitrary JSON
   //     value, not necessarily an object — `set_output(data: Any)` accepts

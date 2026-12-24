@@ -54,6 +54,7 @@ import {
 } from "@opentelemetry/api";
 
 import { getEngine, isOtelAvailable } from "../_internal/otel-provider";
+import { RUN_ROOT_ATTR } from "../_internal/run-state";
 
 /** Metadata values the AI SDK has always accepted (`experimental_telemetry.metadata`). */
 export type AmundTelemetryMetadata = Record<string, string | number | boolean>;
@@ -191,6 +192,8 @@ class AmundScopedTracer implements Tracer {
     const attributes: Attributes = { ...this.extra };
     if (this.agentName && !hasValidParent(parentCtx)) attributes["amund.agent"] = this.agentName;
     Object.assign(attributes, options?.attributes);
+    // EVAL-SETTLE-15: with no parent, this span is the root of its own trace.
+    if (options?.root === true || !hasValidParent(parentCtx)) attributes[RUN_ROOT_ATTR] = true;
     return base.startSpan(name, { ...options, attributes }, ctx);
   }
 

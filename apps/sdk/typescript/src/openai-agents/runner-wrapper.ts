@@ -26,9 +26,14 @@ import { absorbErrorsAsync, absorbErrorsSync } from "../_internal/errors";
 import {
   adoptFrameworkRoot,
   adoptThreadId,
+  clearInterruption,
+  createAsyncLocalStorage,
   getActiveTraceState,
+  noteInterruption,
   runAsync as _runAsync,
+  type TraceState,
 } from "../_internal/tracing";
+import { report } from "../_internal/diagnostics";
 import { isLegacyIdentity } from "../_internal/agent-name";
 import { emitAgentSpan } from "../_agent-sdk-common/span-emitter";
 
@@ -296,6 +301,44 @@ function resolveThreadId(callOptions: Record<string, unknown> | undefined): unkn
   return undefined;
 }
 
+/**
+ * The trace whose runner call the current code runs inside. `agent.asTool()` starts a
+ * runner of its own, which the module patch also wraps. Its approvals reach the caller
+ * through the outer result, and the outer state is what gets resumed, so only the
+ * outermost call in a trace is read for interruptions.
+ */
+let insideRunner: ReturnType<typeof createAsyncLocalStorage<TraceState>> | undefined;
+
+function runnerScope(): ReturnType<typeof createAsyncLocalStorage<TraceState>> {
+  if (insideRunner === undefined) insideRunner = createAsyncLocalStorage<TraceState>();
+  return insideRunner;
+}
+
+/** A resumed run passes the interrupted run's `RunState` as its input. */
+function isRunState(input: unknown): input is object {
+  return typeof input === "object" && input !== null && "_currentStep" in input;
+}
+
+/**
+ * EVAL-SETTLE-09: a run that returns `interruptions` stopped for a tool approval. Only the
+ * result says so; the SDK's tracing spans do not. A streamed result has them once its
+ * `completed` promise resolves. Never throws, never leaves a rejection.
+ */
+function watchInterruptions(state: TraceState, result: RunResultLike): void {
+  const read = (): void => {
+    try {
+      const { interruptions, state: runState } = result;
+      if (!Array.isArray(interruptions) || interruptions.length === 0) return;
+      noteInterruption(state, isRunState(runState) ? runState : result);
+    } catch (err) {
+      report(err, { fingerprint: "amund.adapters.openai-agents.interruptions" });
+    }
+  };
+  const completed = result?.completed as PromiseLike<unknown> | undefined;
+  if (typeof completed?.then === "function") completed.then(read, () => {});
+  else read();
+}
+
 function buildPatchedRun(
   original: (
     agent: AgentLike,
@@ -342,10 +385,21 @@ function buildPatchedRun(
             model,
           })
         : null;
+      const state = getActiveTraceState();
+      const scope = runnerScope();
+      const outermost = state !== null && scope?.getStore() !== state;
+      if (outermost && isRunState(input)) clearInterruption(state, input);
       try {
-        const result = await boundOriginal(agent, input, callOptions);
+        const result = await (scope && state
+          ? scope.run(state, () => boundOriginal(agent, input, callOptions))
+          : boundOriginal(agent, input, callOptions));
         try {
           options.onRunResult?.(result, model);
+        } catch {
+          /* telemetry must never throw at the caller */
+        }
+        try {
+          if (outermost) watchInterruptions(state, result);
         } catch {
           /* telemetry must never throw at the caller */
         }

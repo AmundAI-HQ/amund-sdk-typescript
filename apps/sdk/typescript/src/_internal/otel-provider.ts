@@ -109,6 +109,7 @@ import { AsyncHooksContextManager } from "@opentelemetry/context-async-hooks";
 
 import { readEnvServiceName } from "./agent-name";
 import { assignPromptRefsToSpans, safeEntries, warnPromptSpanShared } from "./attribution";
+import { runStateAttributes } from "./run-state";
 import { redactForCut, redactJsonText, redactString, type RedactionConfig } from "./redaction";
 import { SDK_VERSION, type BatchTransport } from "./transport";
 import { otelSpanIdFor } from "./span-ids";
@@ -232,7 +233,9 @@ export function withOtelSpanContext<T>(traceIdHex: string, spanIdHex: string, fn
   const spanCtx: SpanContext = {
     traceId: traceIdHex,
     spanId: spanIdHex,
-    isRemote: true,
+    // A span of this process. The OTLP exporter puts this flag on the wire, where a
+    // remote parent marks a run root (EVAL-SETTLE-15): every DB span would count as one.
+    isRemote: false,
     traceFlags: sampled ? TraceFlags.SAMPLED : TraceFlags.NONE,
   };
   const withCtx = traceApi.setSpanContext(otelContext.active(), spanCtx);
@@ -975,6 +978,8 @@ function spanDictToOtelAttributes(
     if (opts.prompt.link_source === "fetch") attrs["amund.prompt.link_source"] = "fetch";
   }
 
+  Object.assign(attrs, runStateAttributes(spanDict));
+
   if (errorMessage && spanDict.status === "failed") {
     attrs["amund.error_message"] = String(errorMessage);
   }
@@ -1082,6 +1087,8 @@ export function emitTraceEntry(entry: TraceEntryLike): void {
       parentCtx = traceApi.setSpanContext(ROOT_CONTEXT, {
         ...syntheticParentContext,
         spanId: otelSpanIdFor(parentIdHex),
+        // Local, unlike the synthetic parent: see `withOtelSpanContext`.
+        isRemote: false,
       });
     }
 

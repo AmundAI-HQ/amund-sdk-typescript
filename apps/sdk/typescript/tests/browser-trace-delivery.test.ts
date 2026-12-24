@@ -35,7 +35,7 @@ vi.mock("../src/_internal/otel-provider", () => ({
   TRUNCATION_MARKER: "…[truncated]",
 }));
 
-const { sendTrace, setTransport } = await import("../src/_internal/tracing");
+const { markWaiting, runSync, sendTrace, setTransport } = await import("../src/_internal/tracing");
 
 interface Captured {
   traces: Array<{ trace: Record<string, unknown>; spans: Record<string, unknown>[] }>;
@@ -75,5 +75,22 @@ describe("browser build — trace delivery", () => {
   it("does not throw when no transport is configured yet", () => {
     // Uninitialized SDK: dropping is correct here, crashing the host app is not.
     expect(() => sendTrace({ trace: { trace_id: "c".repeat(32) }, spans: [] })).not.toThrow();
+  });
+});
+
+describe("browser build — run state", () => {
+  // @spec: EVAL-SETTLE-03
+  it("sends markWaiting on the JSON transport while the run is open", () => {
+    const sink: Captured[] = [];
+    setTransport(fakeTransport(sink));
+    runSync({ agentName: "browser-agent" }, () => {
+      markWaiting("human");
+      expect(sink).toHaveLength(1);
+    });
+    const metadata = sink.map((e) => e.traces[0]!.spans[0]!.metadata);
+    expect(metadata).toEqual([
+      { "amund.run.state": "waiting", "amund.run.state_reason": "human" },
+      { "amund.run.root": true, "amund.run.state": "open" },
+    ]);
   });
 });
