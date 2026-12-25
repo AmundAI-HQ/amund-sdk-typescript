@@ -237,3 +237,20 @@ describe("JSON transport", () => {
     expect(lines.some((l) => l.includes("amund internal error"))).toBe(false);
   }, 20_000);
 });
+
+describe("a refused log batch", () => {
+  it("repeats Amund's sentence naming the limit", async () => {
+    const message = "Plan limit reached: 300 log and metric requests per minute.";
+    const body = { error: { code: "INGEST_ORG_RATE_LIMIT", message, details: { limit: 300 } } };
+    const transport = new BatchTransport({
+      endpoint: "http://127.0.0.1:9/api/v1/traces/batch",
+      apiKey: "k", // pragma: allowlist secret
+      flushTimeoutMs: 50,
+      fetchImpl: (async () => new Response(JSON.stringify(body), { status: 429 })) as typeof fetch,
+    });
+    transport.track({ logs: [{ body: "hello" }] });
+    await transport.flush();
+    await transport.shutdown();
+    expect(warnings(warnSpy).join("\n")).toContain(message);
+  });
+});

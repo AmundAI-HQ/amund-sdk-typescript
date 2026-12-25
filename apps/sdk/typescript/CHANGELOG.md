@@ -14,6 +14,8 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ### Fixed
 
+- **Reaching a plan or rate limit no longer says Amund could not be reached.** The warning now says a limit was reached and
+  when new data is accepted again, and `deliveryStats()` reports `HTTP 429`.
 - **A short script no longer reports traces as lost because Amund is slow to answer while it exits.** Process exit now
   waits up to 10 seconds for an answer, as `flush()` does, if Amund accepted the connection.
 - **A host that never accepts the connection is given up on after 4 seconds.** The time limit only started once

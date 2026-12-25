@@ -322,7 +322,7 @@ async function recordQuotaState(resp: Response): Promise<void> {
       } else if (
         err !== null &&
         typeof err === "object" &&
-        (err as Record<string, unknown>).code === "RATE_LIMIT_INGEST"
+        typeof (err as Record<string, unknown>).code === "string"
       ) {
         const errObj = err as Record<string, unknown>;
         const details =
@@ -657,7 +657,10 @@ export class BatchTransport {
 
         if (resp.status === 429) {
           if (lastAttempt) {
-            recordDrop(REASON_QUOTA_REJECTED, droppedCategory, droppedCount);
+            recordDrop(REASON_QUOTA_REJECTED, droppedCategory, droppedCount, {
+              message: quotaState?.message,
+              retryAfterSeconds: quotaState?.retryAfterSeconds,
+            });
             this.recordDeliveryDrop(droppedCount, "HTTP 429");
             return;
           }
