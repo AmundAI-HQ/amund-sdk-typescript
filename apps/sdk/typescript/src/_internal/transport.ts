@@ -656,7 +656,10 @@ export class BatchTransport {
         });
 
         if (resp.status === 429) {
-          if (lastAttempt) {
+          const retryAfter = parseRetryAfter(resp.headers.get("Retry-After"));
+          const waitMs = (retryAfter ?? 0) * 1000 + backoffDelayMs(attempt);
+          // Out of time before the next try (flush or exit): it is lost now, so name the limit.
+          if (lastAttempt || Date.now() + waitMs >= deadline) {
             recordDrop(REASON_QUOTA_REJECTED, droppedCategory, droppedCount, {
               message: quotaState?.message,
               retryAfterSeconds: quotaState?.retryAfterSeconds,
@@ -664,8 +667,7 @@ export class BatchTransport {
             this.recordDeliveryDrop(droppedCount, "HTTP 429");
             return;
           }
-          const retryAfter = parseRetryAfter(resp.headers.get("Retry-After"));
-          await sleepUntil((retryAfter ?? 0) * 1000 + backoffDelayMs(attempt), deadline);
+          await sleepUntil(waitMs, deadline);
           continue;
         }
 

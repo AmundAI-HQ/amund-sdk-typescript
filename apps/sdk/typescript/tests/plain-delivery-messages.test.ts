@@ -245,12 +245,18 @@ describe("a refused log batch", () => {
     const transport = new BatchTransport({
       endpoint: "http://127.0.0.1:9/api/v1/traces/batch",
       apiKey: "k", // pragma: allowlist secret
-      flushTimeoutMs: 50,
-      fetchImpl: (async () => new Response(JSON.stringify(body), { status: 429 })) as typeof fetch,
+      flushTimeoutMs: 500,
+      fetchImpl: (async () =>
+        new Response(JSON.stringify(body), {
+          status: 429,
+          headers: { "Retry-After": "30" },
+        })) as typeof fetch,
     });
     transport.track({ logs: [{ body: "hello" }] });
     await transport.flush();
     await transport.shutdown();
-    expect(warnings(warnSpy).join("\n")).toContain(message);
+    const text = warnings(warnSpy).join("\n");
+    expect(text).toContain(message);
+    expect(text).not.toMatch(/could not reach/);
   });
 });
