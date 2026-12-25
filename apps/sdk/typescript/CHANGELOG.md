@@ -12,6 +12,12 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+### Security
+
+- Redaction now removes the whole credential from `Basic`, `Token`, `ApiKey` and `Digest` authorization headers. It took
+  the scheme word and left the credential. The same goes for secrets in printed Python dictionaries and bytes, and for
+  values with escaped quotes in JSON inside a string.
+
 ### Fixed
 
 - **Reaching a plan or rate limit no longer says Amund could not be reached.** The warning now says a limit was reached and

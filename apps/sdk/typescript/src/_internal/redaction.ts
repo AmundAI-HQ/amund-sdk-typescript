@@ -117,6 +117,21 @@ const SECRET_ASSIGNMENT_KEYS =
   // for words (`"token": "Hello"`), and token counts are numbers.
   "(?<=[\"'])token(?=\\\\*[\"']\\s*:\\s*\\\\*[\"'](?=[^\\s\"'\\\\]*\\d)[A-Za-z0-9._~+/=-]{16})";
 
+/**
+ * The scheme word before the credential in an `Authorization` value. Without it the value
+ * pattern takes the word and leaves the credential. Digest carries a list of parts instead.
+ */
+const AUTH_SCHEME =
+  "(?:bearer\\s+|(?:basic|token|api[-_]?key)[ \\t]+" +
+  '|digest[ \\t]+(?:\\w+=(?:\\\\*"[^"]*"|[^\\s,"\']+),[ \\t]*)*(?=\\w+=)\\w+=)?' +
+  // Printed Python bytes: b'...'
+  "(?:[bru]{1,2}(?=[\"']))?";
+/**
+ * A value inside JSON that is itself a JSON string: `\"` ends it, after any escaped
+ * backslashes (four) or escaped quotes (three and a quote).
+ */
+const NESTED_JSON_VALUE = String.raw`\\"(?:[^"\\]|\\{4}|\\{3}"|\\{2}[^"\\])*\\"`;
+
 export const SECRET_ASSIGNMENT_SOURCE =
   // Branch 1 (amund-agile#610): quoted key (plain, escaped or double-encoded
   // JSON / dict). Group 1 captures `<key><quote><sep><ws>` and group 2
@@ -127,8 +142,10 @@ export const SECRET_ASSIGNMENT_SOURCE =
   SECRET_ASSIGNMENT_KEYS +
   ")|\\bsecret(?=(?:\\\\*\"|')\\s*=))" +
   "(\\\\*\"|')\\s*[=:]\\s*)" +
-  "(?:bearer\\s+)?" +
-  '(?:"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|\\2[^"]*?(?<!\\\\)\\2|\\2[^"]*$|\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]]+)' +
+  AUTH_SCHEME +
+  "(?:" +
+  NESTED_JSON_VALUE +
+  '|"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|\\2[^"]*?(?<!\\\\)\\2|\\2[^"]*$|\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]]+)' +
   "|" +
   // Branch 2: unquoted key (`password=hunter2`, `client_secret: abcd1234`,
   // `authorization: Bearer ...`). Bare `secret` requires `=`, because with
@@ -136,7 +153,8 @@ export const SECRET_ASSIGNMENT_SOURCE =
   "(?:(?:" +
   SECRET_ASSIGNMENT_KEYS +
   ")\\s*[=:]|\\bsecret\\s*=)" +
-  "\\s*(?:bearer\\s+)?" +
+  "\\s*" +
+  AUTH_SCHEME +
   '(?:"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|(\\\\+")[^"]*?(?<!\\\\)\\3|\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]]+)';
 
 const SECRET_KEY_NAME_RE = new RegExp(`(?:${SECRET_ASSIGNMENT_KEYS})$`, "i");
@@ -152,7 +170,7 @@ function isSecretEntry(key: string, value: unknown): boolean {
 }
 
 /** A secret-named JSON key whose value is an object or list. */
-const SECRET_CONTAINER_SOURCE = `(?:${SECRET_ASSIGNMENT_KEYS})(\\\\*")\\s*:\\s*[\\[{]`;
+const SECRET_CONTAINER_SOURCE = `(?:${SECRET_ASSIGNMENT_KEYS})(\\\\*"|')\\s*:\\s*[\\[{]`;
 const SECRET_CONTAINER_RE = new RegExp(SECRET_CONTAINER_SOURCE, "i");
 
 /**
@@ -173,14 +191,20 @@ function redactSecretContainers(s: string, replacement: string): string {
     const quote = match[1] ?? '"';
     // Backslashes before a quote at this nesting level: 0, 1, 3, ...
     const level = quote.length - 1;
-    const tokenRe = /\\*"|[[\]{}]/g;
+    // A printed Python dict: whole strings in either quote, a quote that never closes, a bracket.
+    const isRepr = quote === "'";
+    const tokenRe = isRepr
+      ? /'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"|["'[\]{}]/g
+      : /\\*"|[[\]{}]/g;
     tokenRe.lastIndex = containerRe.lastIndex;
     let depth = 1;
     let inString = false;
     let end = s.length;
     for (let token = tokenRe.exec(s); token !== null; token = tokenRe.exec(s)) {
       const text = token[0];
-      if (text.endsWith('"')) {
+      if (isRepr && /^['"]/.test(text)) {
+        if (text.length === 1) break; // cut inside a string: the rest of the text goes
+      } else if (text.endsWith('"')) {
         if ((text.length - 1) % (2 * level + 2) === level) inString = !inString;
       } else if (!inString) {
         depth += text === "[" || text === "{" ? 1 : -1;
@@ -249,7 +273,9 @@ const PATTERNS: Record<string, RegExp> = {
       "|-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----(?:[^-]|-(?!----)){0,8000}" +
       "(?:-----END [A-Z ]{0,30}PRIVATE KEY-----)?" +
       // user:password@ in a URL.
-      "|\\b[A-Za-z][A-Za-z0-9+.-]{1,20}://[^\\s:/@\"'\\\\]{0,128}:" +
+      // (`http://host:3000?email=a@b.com` is a port and a query, not a password.)
+      "|\\b(?!(?:http|ws)s?://[^\\s:/@\"'\\\\]{0,128}:\\d{1,5}\\?[\\w.\\[\\]-]+=)" +
+      "[A-Za-z][A-Za-z0-9+.-]{1,20}://[^\\s:/@\"'\\\\]{0,128}:" +
       "[^\\s@/\"'\\\\]{1,256}@",
     "g",
   ),

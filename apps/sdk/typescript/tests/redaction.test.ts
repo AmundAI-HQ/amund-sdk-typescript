@@ -673,3 +673,12 @@ describe("amund-agile#446 & #451 — JSON secret_assignment & India PII pack", (
     expect(redactString("bad 234123451234", cfg, india)).toBe("bad 234123451234");
   });
 });
+
+describe("secrets in headers and printed dicts", () => {
+  const cases = JSON.parse(
+    readFileSync(resolve(here, "./fixtures/secret_header_cases.json"), "utf8"),
+  ) as [string, string][];
+  it.each(cases)("redacts %s whole", (text, expected) => {
+    expect(redactString(text, buildRedactionConfig())).toBe(expected);
+  });
+});
