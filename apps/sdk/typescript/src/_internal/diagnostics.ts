@@ -142,6 +142,10 @@ export interface DropDetail {
   unreachable?: boolean;
   /** The data was sent but not answered in time, so the server may have saved it. */
   timedOut?: boolean;
+  /** A 429 only: the server's own sentence, which names the limit and when it resets. */
+  message?: string;
+  /** A 429 only: seconds until Amund accepts data again. */
+  retryAfterSeconds?: number;
 }
 
 const NETWORK_ERROR_PATTERN =
@@ -192,6 +196,12 @@ export function dropWarning(
   if (reason === REASON_AUTH_REJECTED) {
     const status = detail?.status ?? "401/403";
     return `amund: Amund rejected the API key (${status}): ${count} dropped. Check AMUND_API_KEY or get a new key in Settings → API keys.`;
+  }
+  if (reason === REASON_QUOTA_REJECTED && (detail?.message || detail?.retryAfterSeconds)) {
+    const why =
+      detail.message ??
+      `A plan or rate limit was reached. New data is accepted again in about ${detail.retryAfterSeconds} seconds. See https://docs.amundai.com/limits.`;
+    return `amund: Amund refused ${count}, now dropped. ${why}`;
   }
   if (detail?.timedOut) {
     return `amund: no answer from the Amund API in time: ${count} counted as dropped, but they may have been received.`;

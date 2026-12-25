@@ -16,11 +16,13 @@ let server: Server;
 let status = 200;
 let delayMs = 0;
 let hits = 0;
+let retryAfter: string | undefined;
 
 beforeEach(async () => {
   status = 200;
   delayMs = 0;
   hits = 0;
+  retryAfter = undefined;
   server = createServer((req, res) => {
     req.resume();
     req.on("end", () => {
@@ -28,6 +30,7 @@ beforeEach(async () => {
       if (req.url?.includes("/otlp/")) hits += 1;
       setTimeout(() => {
         res.statusCode = status;
+        if (retryAfter) res.setHeader("Retry-After", retryAfter);
         res.end();
       }, delayMs);
     });
@@ -206,6 +209,20 @@ describe("trace delivery reporting", () => {
       expect(Date.now() - started).toBeLessThan(5_000);
       expect(drops).toHaveLength(1);
     });
+  });
+
+  it("says a limit was reached, not that Amund is unreachable, when it answers 429", async () => {
+    status = 429;
+    retryAfter = "3600";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    init();
+    await amund.run("limited", async () => amund.span({ name: "step" }, () => 1));
+    expect(await amund.flush()).toBe(false);
+    const lines = warn.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("dropped"));
+    warn.mockRestore();
+    expect(lines.join("\n")).toContain("again in about 3600 seconds");
+    expect(lines.join("\n")).not.toMatch(/reach the Amund API|unreachable/);
+    expect(amund.deliveryStats().lastExportError).toBe("HTTP 429");
   });
 
   it("gives up on a host that never accepts the connection at the short limit", async () => {

@@ -461,6 +461,12 @@ function limitEachSend(exporter: SpanExporter, limit: (timeoutMillis: number) =>
   http.send = (data, timeoutMillis) => send.call(http, data, limit(timeoutMillis));
 }
 
+/** The last answer to a trace upload; the exporter drops both for a 429 (it treats it as retryable). */
+export interface LastAnswer {
+  status?: number;
+  retryAfterSeconds?: number;
+}
+
 /** The `Agent` hook Node calls once for every request, before the request is sent. */
 type RequestHook = (req: ClientRequest, ...rest: unknown[]) => void;
 
@@ -474,7 +480,7 @@ type RequestHook = (req: ClientRequest, ...rest: unknown[]) => void;
  *
  * @internal
  */
-export function connectLimitAgentFactory(connectMillis: number) {
+export function connectLimitAgentFactory(connectMillis: number, answer: LastAnswer = {}) {
   return async (protocol: string): Promise<HttpAgent> => {
     // Imported here, not at the top: HTTP instrumentation must be able to load first.
     const { Agent } = protocol === "http:" ? await import("node:http") : await import("node:https");
@@ -484,6 +490,11 @@ export function connectLimitAgentFactory(connectMillis: number) {
     // Without the hook there is no connect limit, as before.
     if (typeof addRequest !== "function") return agent;
     hooks.addRequest = (req, ...rest) => {
+      req.once("response", (res) => {
+        answer.status = res.statusCode;
+        const seconds = Number(res.headers["retry-after"]);
+        answer.retryAfterSeconds = seconds > 0 ? seconds : undefined;
+      });
       req.once("socket", (socket) => {
         if (!socket.connecting) return;
         const timer = setTimeout(() => {
@@ -534,6 +545,7 @@ export class DropReportingExporter implements SpanExporter {
     private readonly host?: string,
     private readonly slowNoticeMs = 1_500,
     private readonly delivery?: DeliveryRecorder,
+    private readonly answer: LastAnswer = {},
   ) {}
 
   export(spans: ReadableSpan[], resultCallback: (result: ExportResult) => void): void {
@@ -545,6 +557,8 @@ export class DropReportingExporter implements SpanExporter {
       slowTimer = null;
     }
     this.delivery?.recordTraceInFlight(spans.length);
+    // The batch processor sends one batch at a time, so the last answer is this batch's.
+    this.answer.status = undefined;
     this.inner.export(spans, (result) => {
       if (slowTimer !== null) clearTimeout(slowTimer);
       this.delivery?.recordTraceInFlight(-spans.length);
@@ -565,8 +579,14 @@ export class DropReportingExporter implements SpanExporter {
             });
             return;
           }
-          this.delivery?.recordDeliveryDrop(spans.length, describeExportError(result.error));
-          recordDrop(dropReasonForExportError(result.error), "span", spans.length, {
+          const refused = this.answer.status === 429;
+          this.delivery?.recordDeliveryDrop(
+            spans.length,
+            refused ? "HTTP 429" : describeExportError(result.error),
+          );
+          const reason = refused ? REASON_QUOTA_REJECTED : dropReasonForExportError(result.error);
+          recordDrop(reason, "span", spans.length, {
+            retryAfterSeconds: refused ? this.answer.retryAfterSeconds : undefined,
             status: (result.error as { code?: unknown } | undefined)?.code as number | undefined,
             host: this.host,
             unreachable: isNetworkError(result.error),
@@ -776,15 +796,22 @@ export class OtelEngine {
       serviceVersion: opts.serviceVersion,
     });
 
+    const answer: LastAnswer = {};
     const otlpExporter = new OTLPTraceExporter({
       url: opts.endpoint,
       headers: { Authorization: `Bearer ${opts.apiKey}` },
       compression: CompressionAlgorithm.GZIP,
       timeoutMillis: opts.timeoutMillis,
-      httpAgentOptions: connectLimitAgentFactory(opts.timeoutMillis),
+      httpAgentOptions: connectLimitAgentFactory(opts.timeoutMillis, answer),
     });
     let exporter: SpanExporter = new RedactingSpanExporter(
-      new DropReportingExporter(otlpExporter, hostOf(opts.endpoint), undefined, opts.delivery),
+      new DropReportingExporter(
+        otlpExporter,
+        hostOf(opts.endpoint),
+        undefined,
+        opts.delivery,
+        answer,
+      ),
       opts.redactionConfig,
     );
     if (opts.resultSink) {
