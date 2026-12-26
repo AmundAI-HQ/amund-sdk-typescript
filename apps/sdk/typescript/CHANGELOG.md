@@ -12,6 +12,8 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+## [0.13.10] — 2026-12-26
+
 ### Security
 
 - Indian Aadhaar numbers and PANs are now redacted by default. Aadhaar needs a valid check digit, but about 1 in 10
