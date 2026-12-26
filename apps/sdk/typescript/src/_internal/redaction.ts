@@ -60,16 +60,11 @@ export const MANDATORY_PATTERNS: ReadonlySet<string> = new Set([
   "ssn_us",
 ]);
 
-/** Opt-in India PII redaction pack (DPDP Act 2023). */
+/** India PII pack (DPDP Act 2023). Aadhaar and PAN are also on by default. */
 export const INDIA_PII_PATTERNS: ReadonlySet<string> = new Set(["aadhaar_in", "pan_in", "upi_in"]);
 
 /** Patterns that ship disabled by default (opt-in). */
-export const DEFAULT_OFF_PATTERNS: ReadonlySet<string> = new Set([
-  "ip_address",
-  "aadhaar_in",
-  "pan_in",
-  "upi_in",
-]);
+export const DEFAULT_OFF_PATTERNS: ReadonlySet<string> = new Set(["ip_address", "upi_in"]);
 
 /**
  * Short replacement keys. The replacement format is `[REDACTED:<short>]`.
@@ -316,8 +311,17 @@ const PATTERNS: Record<string, RegExp> = {
       "(?:\\.(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}|[A-F0-9]{1,4})\\b",
     "gi",
   ),
-  aadhaar_in: new RegExp("(?<!\\d)[2-9]\\d{3}(?:[ \\-]\\d{4}[ \\-]\\d{4}|\\d{8})(?!\\d)", "g"),
-  pan_in: new RegExp("\\b[A-Z]{5}[0-9]{4}[A-Z]\\b", "g"),
+  // Aadhaar and PAN are on by default, UPI is opt-in (amund-agile#324). Aadhaar needs a valid
+  // Verhoeff checksum. About 1 in 10 other 12-digit numbers pass it too, so a match may not be
+  // part of a longer id, a decimal or a longer dashed number.
+  aadhaar_in: new RegExp(
+    "(?<![A-Za-z0-9_])(?<![0-9][.\\-])" +
+      "[2-9][0-9]{3}(?:[ \\-][0-9]{4}[ \\-][0-9]{4}|[0-9]{8})" +
+      "(?![A-Za-z0-9_])(?![.\\-][0-9])",
+    "g",
+  ),
+  // The 4th letter is the holder type (P person, C company, H family, F firm, ...).
+  pan_in: new RegExp("\\b[A-Z]{3}[ABCFGHJLPT][A-Z][0-9]{4}[A-Z]\\b", "g"),
   upi_in: new RegExp(
     "\\b[A-Za-z0-9._-]+@(?:" +
       "ok(?:axis|hdfcbank|icici|sbi)|ybl|ibl|axl|paytm|upi|apl|pingpay|" +

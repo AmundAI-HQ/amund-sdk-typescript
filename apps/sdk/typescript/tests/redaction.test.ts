@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as amund from "../src/index";
 import {
   buildRedactionConfig,
+  INDIA_PII_PATTERNS,
   MANDATORY_PATTERNS,
   PATTERN_ORDER,
   redactString,
@@ -661,16 +662,47 @@ describe("amund-agile#446 & #451 — JSON secret_assignment & India PII pack", (
     });
   });
 
-  it("keeps India PII patterns off by default and redacts when opted in", () => {
+  it("redacts Aadhaar and PAN by default, and UPI only with the pack", () => {
     const cfg = buildRedactionConfig();
-    const text = "aadhaar 2341 2345 1235 pan ABCDE1234F upi user.name@okaxis";
-    expect(redactString(text, cfg)).toBe(text);
+    const text = "aadhaar 2341 2345 1235 pan ABCPE1234F upi user.name@okaxis";
+    const byDefault = "aadhaar [REDACTED:aadhaar] pan [REDACTED:pan] upi user.name@okaxis";
+    expect(redactString(text, cfg)).toBe(byDefault);
 
-    const india = new Set(["aadhaar_in", "pan_in", "upi_in"]);
-    expect(redactString(text, cfg, india)).toBe(
-      "aadhaar [REDACTED:aadhaar] pan [REDACTED:pan] upi [REDACTED:upi]",
-    );
-    expect(redactString("bad 234123451234", cfg, india)).toBe("bad 234123451234");
+    // The pack still works, with or without the defaults, and never redacts twice.
+    const whole = byDefault.replace("user.name@okaxis", "[REDACTED:upi]");
+    for (const on of [
+      INDIA_PII_PATTERNS,
+      new Set([...INDIA_PII_PATTERNS, ...cfg.enabledPatterns]),
+    ]) {
+      expect(redactString(text, cfg, on)).toBe(whole);
+      expect(redactString(whole, cfg, on)).toBe(whole);
+    }
+
+    // The custom patterns the docs used to suggest see already redacted text.
+    const docs = buildRedactionConfig({
+      extraPatterns: ["\\b[2-9]\\d{3}[\\s-]?\\d{4}[\\s-]?\\d{4}\\b", "\\b[A-Z]{5}\\d{4}[A-Z]\\b"],
+    });
+    expect(redactString(text, docs)).toBe(byDefault);
+  });
+
+  it("can turn Aadhaar and PAN off, and leaves numbers alone", () => {
+    const off = buildRedactionConfig({ disabledPatterns: ["aadhaar_in", "pan_in"] });
+    const text = "aadhaar 234123451235 pan ABCPE1234F";
+    expect(redactString(text, off)).toBe(text);
+    // Only text is read: a number that happens to pass the checksum stays.
+    expect(redactValue({ n: 234123451235 }, buildRedactionConfig())).toEqual({ n: 234123451235 });
+  });
+});
+
+const indiaRows: ProviderKeyRow[] = (
+  JSON.parse(
+    readFileSync(resolve(here, "../../shared-fixtures/redaction_india_ids.json"), "utf-8"),
+  ) as { rows: ProviderKeyRow[] }
+).rows;
+
+describe("Indian identifiers, shared with the Python SDK and the server (amund-agile#324)", () => {
+  it.each(indiaRows.map((r) => [r.id, r] as const))("%s", (_id, row) => {
+    expect(redactString(row.input, buildRedactionConfig())).toBe(row.expected_output);
   });
 });
 
