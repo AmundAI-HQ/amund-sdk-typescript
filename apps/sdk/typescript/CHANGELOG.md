@@ -12,6 +12,17 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A sign-in page or proxy in front of Amund no longer looks like a successful send.** A web page used to count traces and
+  logs as sent, and a redirect said Amund could not be reached. Both are now counted as dropped, with a warning that
+  says what came back. `recordOutcomeByKey()` still resolves `null`, now without retrying, and `getPrompt()` rejects with
+  `PromptError`, both with the same plain reason.
+
+### Security
+
+- Requests no longer follow redirects, so a redirect cannot send your data to another host.
+
 ## [0.13.8] — 2026-12-25
 
 ### Security
