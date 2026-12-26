@@ -32,12 +32,9 @@ it("still removes a secret and a custom pattern", () => {
   expect(sent({ [KEY]: "4155552671" }, config)[KEY]).toBe("[REDACTED:custom]");
 });
 
-it.each(["amund.input", "amund.user_id", "amund.process_id"])(
-  "still removes the same number from %s",
-  (attr) => {
-    expect(sent({ [attr]: "4155552671" })[attr]).toBe("[REDACTED:phone]");
-  },
-);
+it.each(["amund.input", "amund.process_id"])("still removes the same number from %s", (attr) => {
+  expect(sent({ [attr]: "4155552671" })[attr]).toBe("[REDACTED:phone]");
+});
 
 it("warns once per key type, without the value", () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);

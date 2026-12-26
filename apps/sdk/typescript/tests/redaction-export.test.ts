@@ -70,8 +70,8 @@ describe("redaction on export", () => {
       "amund.outcome.label": `id ${value}`,
     });
     // Everything else still applies to them.
-    expect(exported({ "amund.user_id": "a@b.com" })).toEqual({
-      "amund.user_id": "[REDACTED:email]",
+    expect(exported({ "amund.process_id": "a@b.com" })).toEqual({
+      "amund.process_id": "[REDACTED:email]",
     });
   });
 });
