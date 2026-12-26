@@ -606,6 +606,7 @@ export function redactString(
   s: string,
   config: RedactionConfig,
   enabledOverride?: ReadonlySet<string>,
+  keepBareTenDigits = false,
 ): string {
   if (!config.enabled && config.extraCompiled.length === 0 && enabledOverride === undefined) {
     return s;
@@ -630,6 +631,8 @@ export function redactString(
         text = text.replace(re, (m) => (luhnValid(m) ? replacement : m));
       } else if (key === "aadhaar_in") {
         text = subAadhaar(text, re, replacement);
+      } else if (key === "phone_us" && keepBareTenDigits) {
+        text = text.replace(re, (m) => (/^[0-9]{10}$/.test(m) ? m : replacement));
       } else if (key === "secret_assignment") {
         text = redactSecretContainers(text, replacement).replace(
           re,
@@ -723,6 +726,17 @@ export function redactValue(
   }
 
   return value;
+}
+
+/**
+ * Redact a record key value, leaving a plain 10-digit number as it is.
+ *
+ * Order numbers look exactly like US phone numbers, and replacing them turned different
+ * orders into the same text. Everything else is still removed: phone numbers written with
+ * `+`, spaces or punctuation, cards, SSNs, emails, secrets and the customer's own patterns.
+ */
+export function redactRecordKey(value: string, config: RedactionConfig): string {
+  return redactString(value, config, undefined, true);
 }
 
 /* ------------------------------------------------------------------------ */

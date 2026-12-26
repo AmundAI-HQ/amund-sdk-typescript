@@ -111,12 +111,18 @@ import { scrubDbSpan } from "./infra-shared";
 import { AsyncHooksContextManager } from "@opentelemetry/context-async-hooks";
 
 import { readEnvServiceName } from "./agent-name";
-import { assignPromptRefsToSpans, safeEntries, warnPromptSpanShared } from "./attribution";
+import {
+  assignPromptRefsToSpans,
+  safeEntries,
+  warnPromptSpanShared,
+  warnRecordKeyRedacted,
+} from "./attribution";
 import { runStateAttributes } from "./run-state";
 import {
   INDIA_PII_PATTERNS,
   redactForCut,
   redactJsonText,
+  redactRecordKey,
   redactString,
   type RedactionConfig,
 } from "./redaction";
@@ -368,6 +374,18 @@ function redactAttrValue(value: unknown, config: RedactionConfig): unknown {
   return value;
 }
 
+const RECORD_KEY_ATTR_PREFIX = "amund.record_key.";
+
+/** Redact one span attribute. Record keys keep a plain 10-digit number. */
+function redactAttr(key: string, value: unknown, config: RedactionConfig): unknown {
+  if (!key.startsWith(RECORD_KEY_ATTR_PREFIX) || typeof value !== "string") {
+    return redactAttrValue(value, config);
+  }
+  const redacted = redactRecordKey(value, config);
+  if (redacted !== value) warnRecordKeyRedacted(key.slice(RECORD_KEY_ATTR_PREFIX.length));
+  return redacted;
+}
+
 /**
  * Delegating `SpanExporter`: redacts span attribute string values in
  * `export()` (called on the `BatchSpanProcessor`'s background flush —
@@ -409,7 +427,7 @@ export class RedactingSpanExporter implements SpanExporter {
         const attrs = span.attributes;
         if (!attrs) continue;
         for (const key of Object.keys(attrs)) {
-          attrs[key] = redactAttrValue(attrs[key], ID_ATTRS.test(key) ? idConfig : config) as never;
+          attrs[key] = redactAttr(key, attrs[key], ID_ATTRS.test(key) ? idConfig : config) as never;
         }
       }
     }
