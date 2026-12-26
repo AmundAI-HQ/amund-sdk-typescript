@@ -245,6 +245,16 @@ export function warnPromptRejected(): void {
   );
 }
 
+/** Once per key type. Names the type, never the value. */
+export function warnRecordKeyRedacted(keyType: string): void {
+  warnOnce(
+    `record_key_redacted:${keyType}`,
+    `record key "${keyType}" holds a value that redaction changed, so Amund can't use it to link ` +
+      "this run to its record. Use an ID that doesn't look like a card or Social Security number, " +
+      "a formatted phone number, an email or a secret",
+  );
+}
+
 export function warnPromptSpanShared(): void {
   warnOnce(
     "prompt_span_shared",
