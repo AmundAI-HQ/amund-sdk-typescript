@@ -355,10 +355,10 @@ export function ratioSample(traceIdHex: string, rate: number): boolean {
 /* ------------------------------------------------------------------------ */
 
 /**
- * Ids that outcomes, threads and users are matched on. The server keeps them as sent, so an
+ * Ids and labels that outcomes, threads and users are matched on. The server keeps them as sent, so an
  * order number that looks like an Aadhaar number or a PAN must stay whole.
  */
-const ID_ATTRS = /^amund\.(?:record_key\..*|thread_id|user_id|process_id)$/;
+const ID_ATTRS = /^amund\.(?:record_key\..*|thread_id|user_id|user_metadata|process_id)$/;
 
 function redactAttrValue(value: unknown, config: RedactionConfig): unknown {
   if (typeof value === "string") return redactJsonText(value, config);

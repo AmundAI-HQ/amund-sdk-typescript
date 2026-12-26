@@ -21,8 +21,8 @@
 import { isMcpStructuredContentEnabled } from "./_internal/env";
 import {
   buildRedactionConfig,
-  isJson,
   type RedactionConfig,
+  quoteMarkers,
   redactString,
   redactValue,
 } from "./_internal/redaction";
@@ -200,11 +200,7 @@ function serializeRedacted(
   } else {
     serialized = redactString(jsonText, redactionConfig);
   }
-  if (!isJson(serialized)) {
-    // A number looked like personal data: redact only the strings.
-    serialized = stableStringify(redactValue(JSON.parse(jsonText), redactionConfig));
-  }
-  return truncateUtf8(serialized, maxBytes);
+  return truncateUtf8(quoteMarkers(serialized), maxBytes);
 }
 
 function pickField(obj: unknown, names: readonly string[]): unknown {

@@ -19,19 +19,34 @@ function exported(attributes: Record<string, unknown>): Record<string, unknown> 
 }
 
 describe("redaction on export", () => {
-  it.each([Number(AADHAAR), 4155552671])("keeps a payload with %i readable", (order) => {
+  it.each([
+    [Number(AADHAAR), "[REDACTED:aadhaar]"],
+    [4155552671, "[REDACTED:phone]"],
+    [4111111111111111, "[REDACTED:credit_card]"],
+  ])("keeps a payload with %i readable", (order, marker) => {
     const payload = {
       order,
+      "a@b.com": 1,
       text: `aadhaar ${AADHAAR}`,
       password: "hunter2", // pragma: allowlist secret
     };
     for (const extra of [{}, { credentials: { user: "u" } }]) {
       const sent = exported({ x: JSON.stringify({ ...payload, ...extra }) }).x as string;
       const out = JSON.parse(sent) as Record<string, unknown>;
-      expect(out.order).toBe(order);
+      expect(out.order).toBe(marker);
+      expect(sent).not.toContain("a@b.com");
       expect(out.text).toBe("aadhaar [REDACTED:aadhaar]");
       expect(sent).not.toContain("hunter2");
     }
+  });
+
+  it("keeps text that cannot be repaired redacted, and large numbers exact", () => {
+    expect(exported({ x: `{"a": ${AADHAAR}, "b": "cut off` }).x).toBe(
+      '{"a": [REDACTED:aadhaar], "b": "cut off',
+    );
+    expect(exported({ x: `{"id":1234567890123456789,"n":4155552671}` }).x).toBe(
+      '{"id":1234567890123456789,"n":"[REDACTED:phone]"}',
+    );
   });
 
   it.each([AADHAAR, "ABCPE1234F"])("keeps ids that are matched on whole: %s", (value) => {
@@ -40,6 +55,7 @@ describe("redaction on export", () => {
       "amund.thread_id": value,
       "amund.user_id": value,
       "amund.process_id": value,
+      "amund.user_metadata": JSON.stringify({ customer_id: value }),
     };
     expect(exported(ids)).toEqual(ids);
     expect(exported({ "amund.outcome.label": `id ${value}` })).not.toEqual({
