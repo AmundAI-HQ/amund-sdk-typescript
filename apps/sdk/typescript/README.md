@@ -617,6 +617,8 @@ init({
 | `phone_e164`        | International E.164                                                                                                                  | `[REDACTED:phone]`       |
 | `ssn_us`            | `999-99-9999` (with standard exclusions)                                                                                             | `[REDACTED:ssn]`         |
 | `ip_address`        | IPv4 + IPv6 — **default OFF** (often legitimate metadata)                                                                            | `[REDACTED:ip]`          |
+| `aadhaar_in`        | Indian Aadhaar numbers: 12 digits, together or in groups of four, passing the Verhoeff checksum                                      | `[REDACTED:aadhaar]`     |
+| `pan_in`            | Indian PANs (`ABCPE1234F`) with a valid holder letter                                                                                | `[REDACTED:pan]`         |
 | `secret_assignment` | `password=` / `client_secret:` / `authorization: Bearer …` / `PGPASSWORD=`. Excludes token _counts_ (`input_tokens=`, `max_tokens=`) | `[REDACTED:secret]`      |
 
 ## MCP capture (opt-in)

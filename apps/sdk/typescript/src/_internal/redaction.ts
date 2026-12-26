@@ -60,16 +60,11 @@ export const MANDATORY_PATTERNS: ReadonlySet<string> = new Set([
   "ssn_us",
 ]);
 
-/** Opt-in India PII redaction pack (DPDP Act 2023). */
+/** India PII pack (DPDP Act 2023). Aadhaar and PAN are also on by default. */
 export const INDIA_PII_PATTERNS: ReadonlySet<string> = new Set(["aadhaar_in", "pan_in", "upi_in"]);
 
 /** Patterns that ship disabled by default (opt-in). */
-export const DEFAULT_OFF_PATTERNS: ReadonlySet<string> = new Set([
-  "ip_address",
-  "aadhaar_in",
-  "pan_in",
-  "upi_in",
-]);
+export const DEFAULT_OFF_PATTERNS: ReadonlySet<string> = new Set(["ip_address", "upi_in"]);
 
 /**
  * Short replacement keys. The replacement format is `[REDACTED:<short>]`.
@@ -145,7 +140,7 @@ export const SECRET_ASSIGNMENT_SOURCE =
   AUTH_SCHEME +
   "(?:" +
   NESTED_JSON_VALUE +
-  '|"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|\\2[^"]*?(?<!\\\\)\\2|\\2[^"]*$|\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]]+)' +
+  '|"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|\\2[^"]*?(?<!\\\\)\\2|\\2[^"]*$|(?:\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]])+)' +
   "|" +
   // Branch 2: unquoted key (`password=hunter2`, `client_secret: abcd1234`,
   // `authorization: Bearer ...`). Bare `secret` requires `=`, because with
@@ -155,7 +150,7 @@ export const SECRET_ASSIGNMENT_SOURCE =
   ")\\s*[=:]|\\bsecret\\s*=)" +
   "\\s*" +
   AUTH_SCHEME +
-  '(?:"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|(\\\\+")[^"]*?(?<!\\\\)\\3|\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]]+)';
+  '(?:"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|(\\\\+")[^"]*?(?<!\\\\)\\3|(?:\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]])+)';
 
 const SECRET_KEY_NAME_RE = new RegExp(`(?:${SECRET_ASSIGNMENT_KEYS})$`, "i");
 
@@ -316,8 +311,23 @@ const PATTERNS: Record<string, RegExp> = {
       "(?:\\.(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}|[A-F0-9]{1,4})\\b",
     "gi",
   ),
-  aadhaar_in: new RegExp("(?<!\\d)[2-9]\\d{3}(?:[ \\-]\\d{4}[ \\-]\\d{4}|\\d{8})(?!\\d)", "g"),
-  pan_in: new RegExp("\\b[A-Z]{5}[0-9]{4}[A-Z]\\b", "g"),
+  // Aadhaar and PAN are on by default, UPI is opt-in (amund-agile#324). Aadhaar needs a valid
+  // Verhoeff checksum. About 1 in 10 other 12-digit numbers pass it too, so a match may not be
+  // part of a longer id, a decimal, a longer dashed number, an account id in an ARN or three years in a row. Both patterns may follow an escaped line
+  // break, tab or character, as in JSON text.
+  aadhaar_in: new RegExp(
+    "(?:(?<![A-Za-z0-9_])|(?<=\\\\[nrt])|(?<=\\\\u[0-9a-fA-F]{4}))(?<![0-9][.\\-])" +
+      "(?!20[0-9]{2}[ \\-]20[0-9]{2}[ \\-]20[0-9]{2})" +
+      "[2-9][0-9]{3}(?:[ \\-][0-9]{4}[ \\-][0-9]{4}|[0-9]{8})" +
+      "(?![A-Za-z0-9_])(?![.\\-][0-9])",
+    "g",
+  ),
+  // The 4th letter is the holder type (P person, C company, H family, F firm, ...).
+  pan_in: new RegExp(
+    "(?:(?<![A-Za-z0-9_])|(?<=\\\\[nrt])|(?<=\\\\u[0-9a-fA-F]{4}))" +
+      "[A-Z]{3}[ABCFGHJLPT][A-Z][0-9]{4}[A-Z](?![A-Za-z0-9_])",
+    "g",
+  ),
   upi_in: new RegExp(
     "\\b[A-Za-z0-9._-]+@(?:" +
       "ok(?:axis|hdfcbank|icici|sbi)|ybl|ibl|axl|paytm|upi|apl|pingpay|" +
@@ -508,6 +518,27 @@ export function verhoeffValid(s: string): boolean {
   return c === 0;
 }
 
+/**
+ * Replace the 12-digit matches that pass Verhoeff. Not `replace()`: a year right before the
+ * number, as in `12/05/2001 2341 2345 1235`, must not hide it. An AWS account id inside an
+ * ARN stays.
+ */
+const ARN_START = /arn:[^:\s]*:[^:\s]*:[^:\s]*:$/;
+function subAadhaar(s: string, re: RegExp, replacement: string): string {
+  let out = "";
+  let kept = 0;
+  re.lastIndex = 0;
+  for (let m = re.exec(s); m !== null; m = re.exec(s)) {
+    if (verhoeffValid(m[0]) && !ARN_START.test(s.slice(Math.max(0, m.index - 80), m.index))) {
+      out += s.slice(kept, m.index) + replacement;
+      kept = re.lastIndex;
+    } else if (m[0].startsWith("20")) {
+      re.lastIndex = m.index + 4;
+    }
+  }
+  return out + s.slice(kept);
+}
+
 /* ------------------------------------------------------------------------ */
 /*  String redactor                                                          */
 /* ------------------------------------------------------------------------ */
@@ -598,7 +629,7 @@ export function redactString(
       if (key === "credit_card") {
         text = text.replace(re, (m) => (luhnValid(m) ? replacement : m));
       } else if (key === "aadhaar_in") {
-        text = text.replace(re, (m) => (verhoeffValid(m) ? replacement : m));
+        text = subAadhaar(text, re, replacement);
       } else if (key === "secret_assignment") {
         text = redactSecretContainers(text, replacement).replace(
           re,
@@ -705,17 +736,45 @@ export function redactValue(
  * then, because parsing rounds integers above 2^53.
  */
 export function redactJsonText(value: string, config: RedactionConfig): string {
-  if (/^[[{]/.test(value) && SECRET_CONTAINER_RE.test(value)) {
+  if (!/^[[{]/.test(value)) return redactString(value, config);
+  if (SECRET_CONTAINER_RE.test(value)) {
     try {
       const walked = JSON.stringify(redactValue(JSON.parse(value), config));
       const enabledPatterns = new Set(config.enabledPatterns);
       enabledPatterns.delete("secret_assignment");
-      return redactString(walked, { ...config, enabledPatterns });
+      return quoteMarkers(redactString(walked, { ...config, enabledPatterns }));
     } catch {
       // Shortened or not JSON: fall through to the text patterns.
     }
   }
-  return redactString(value, config);
+  const out = redactString(value, config);
+  return out === value ? out : quoteMarkers(out);
+}
+
+// The closing quote is optional: cut-off text must not be scanned again and again.
+const BARE_MARKER =
+  /("[^"\\]*(?:\\.[^"\\]*)*"?)|[-+.0-9eE]{0,40}(\[REDACTED:[a-z_]+\])[-+.0-9eE]{0,40}/g;
+
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Make redacted JSON text readable again. A marker that replaced a bare number has no quotes,
+ * and the server drops a payload it cannot read. Text that is not JSON either way comes back
+ * as it was.
+ */
+export function quoteMarkers(text: string): string {
+  if (isJson(text)) return text;
+  const quoted = text.replace(BARE_MARKER, (_m, str?: string, marker?: string) =>
+    str !== undefined ? str : `"${marker}"`,
+  );
+  return isJson(quoted) ? quoted : text;
 }
 
 /* ------------------------------------------------------------------------ */
