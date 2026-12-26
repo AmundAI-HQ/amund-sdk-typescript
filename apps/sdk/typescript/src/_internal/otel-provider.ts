@@ -113,7 +113,13 @@ import { AsyncHooksContextManager } from "@opentelemetry/context-async-hooks";
 import { readEnvServiceName } from "./agent-name";
 import { assignPromptRefsToSpans, safeEntries, warnPromptSpanShared } from "./attribution";
 import { runStateAttributes } from "./run-state";
-import { redactForCut, redactJsonText, redactString, type RedactionConfig } from "./redaction";
+import {
+  INDIA_PII_PATTERNS,
+  redactForCut,
+  redactJsonText,
+  redactString,
+  type RedactionConfig,
+} from "./redaction";
 import { SDK_VERSION, type BatchTransport } from "./transport";
 import { otelSpanIdFor } from "./span-ids";
 
@@ -348,6 +354,12 @@ export function ratioSample(traceIdHex: string, rate: number): boolean {
 /*  Redacting exporter — single redaction pass, off the hot path            */
 /* ------------------------------------------------------------------------ */
 
+/**
+ * Ids that outcomes, threads and users are matched on. The server keeps them as sent, so an
+ * order number that looks like an Aadhaar number or a PAN must stay whole.
+ */
+const ID_ATTRS = /^amund\.(?:record_key\..*|thread_id|user_id|process_id)$/;
+
 function redactAttrValue(value: unknown, config: RedactionConfig): unknown {
   if (typeof value === "string") return redactJsonText(value, config);
   if (Array.isArray(value)) {
@@ -371,8 +383,9 @@ function redactAttrValue(value: unknown, config: RedactionConfig): unknown {
  * `@opentelemetry/sdk-trace-base`'s `Span` class does not freeze
  * `attributes` on `.end()` (unlike Python's `BoundedAttributes`, which
  * requires reassigning the whole backing dict via a private field).
+ * Exported for tests only.
  */
-class RedactingSpanExporter implements SpanExporter {
+export class RedactingSpanExporter implements SpanExporter {
   constructor(
     private readonly inner: SpanExporter,
     private readonly redactionConfig: RedactionConfig | null,
@@ -386,11 +399,17 @@ class RedactingSpanExporter implements SpanExporter {
     }
     const config = this.redactionConfig;
     if (config && (config.enabled || config.extraCompiled.length > 0)) {
+      const idConfig: RedactionConfig = {
+        ...config,
+        enabledPatterns: new Set(
+          [...config.enabledPatterns].filter((key) => !INDIA_PII_PATTERNS.has(key)),
+        ),
+      };
       for (const span of spans) {
         const attrs = span.attributes;
         if (!attrs) continue;
         for (const key of Object.keys(attrs)) {
-          attrs[key] = redactAttrValue(attrs[key], config) as never;
+          attrs[key] = redactAttrValue(attrs[key], ID_ATTRS.test(key) ? idConfig : config) as never;
         }
       }
     }

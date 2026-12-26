@@ -1,0 +1,53 @@
+/**
+ * What redaction does to a span on its way out (amund-agile#324). The shared tables check
+ * single strings. These go through the exporter, where a payload is JSON text and an id is
+ * matched on later.
+ */
+import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
+import { describe, expect, it } from "vitest";
+
+import { RedactingSpanExporter } from "../src/_internal/otel-provider";
+import { buildRedactionConfig } from "../src/_internal/redaction";
+
+const AADHAAR = "234123451235"; // made up, passes the checksum
+
+function exported(attributes: Record<string, unknown>): Record<string, unknown> {
+  const span = { name: "s", attributes: { ...attributes } } as unknown as ReadableSpan;
+  const inner = { export: () => undefined, shutdown: () => Promise.resolve() };
+  new RedactingSpanExporter(inner as never, buildRedactionConfig()).export([span], () => undefined);
+  return span.attributes;
+}
+
+describe("redaction on export", () => {
+  it.each([Number(AADHAAR), 4155552671])("keeps a payload with %i readable", (order) => {
+    const payload = {
+      order,
+      text: `aadhaar ${AADHAAR}`,
+      password: "hunter2", // pragma: allowlist secret
+    };
+    for (const extra of [{}, { credentials: { user: "u" } }]) {
+      const sent = exported({ x: JSON.stringify({ ...payload, ...extra }) }).x as string;
+      const out = JSON.parse(sent) as Record<string, unknown>;
+      expect(out.order).toBe(order);
+      expect(out.text).toBe("aadhaar [REDACTED:aadhaar]");
+      expect(sent).not.toContain("hunter2");
+    }
+  });
+
+  it.each([AADHAAR, "ABCPE1234F"])("keeps ids that are matched on whole: %s", (value) => {
+    const ids = {
+      "amund.record_key.order_id": value,
+      "amund.thread_id": value,
+      "amund.user_id": value,
+      "amund.process_id": value,
+    };
+    expect(exported(ids)).toEqual(ids);
+    expect(exported({ "amund.outcome.label": `id ${value}` })).not.toEqual({
+      "amund.outcome.label": `id ${value}`,
+    });
+    // Everything else still applies to them.
+    expect(exported({ "amund.user_id": "a@b.com" })).toEqual({
+      "amund.user_id": "[REDACTED:email]",
+    });
+  });
+});

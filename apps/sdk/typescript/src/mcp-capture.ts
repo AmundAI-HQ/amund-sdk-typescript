@@ -21,6 +21,7 @@
 import { isMcpStructuredContentEnabled } from "./_internal/env";
 import {
   buildRedactionConfig,
+  isJson,
   type RedactionConfig,
   redactString,
   redactValue,
@@ -198,6 +199,10 @@ function serializeRedacted(
     serialized = redactString(jsonText, redactionConfig, postPatterns);
   } else {
     serialized = redactString(jsonText, redactionConfig);
+  }
+  if (!isJson(serialized)) {
+    // A number looked like personal data: redact only the strings.
+    serialized = stableStringify(redactValue(JSON.parse(jsonText), redactionConfig));
   }
   return truncateUtf8(serialized, maxBytes);
 }
