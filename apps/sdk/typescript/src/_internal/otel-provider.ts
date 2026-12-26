@@ -89,6 +89,7 @@ import {
 } from "@opentelemetry/sdk-trace-base";
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 
+import { describeNonApiAnswer } from "./answers";
 import {
   isAuthError,
   isNetworkError,
@@ -461,10 +462,12 @@ function limitEachSend(exporter: SpanExporter, limit: (timeoutMillis: number) =>
   http.send = (data, timeoutMillis) => send.call(http, data, limit(timeoutMillis));
 }
 
-/** The last answer to a trace upload; the exporter drops both for a 429 (it treats it as retryable). */
+/** The last answer to a trace upload; the exporter drops the first two for a 429 (it treats it as retryable). */
 export interface LastAnswer {
   status?: number;
   retryAfterSeconds?: number;
+  /** Set when a redirect or web page came back instead of an API answer. */
+  misdirected?: string;
 }
 
 /** The `Agent` hook Node calls once for every request, before the request is sent. */
@@ -494,6 +497,11 @@ export function connectLimitAgentFactory(connectMillis: number, answer: LastAnsw
         answer.status = res.statusCode;
         const seconds = Number(res.headers["retry-after"]);
         answer.retryAfterSeconds = seconds > 0 ? seconds : undefined;
+        answer.misdirected = describeNonApiAnswer(
+          res.statusCode ?? 0,
+          res.headers["content-type"],
+          res.headers.location,
+        );
       });
       req.once("socket", (socket) => {
         if (!socket.connecting) return;
@@ -559,7 +567,14 @@ export class DropReportingExporter implements SpanExporter {
     this.delivery?.recordTraceInFlight(spans.length);
     // The batch processor sends one batch at a time, so the last answer is this batch's.
     this.answer.status = undefined;
-    this.inner.export(spans, (result) => {
+    this.answer.misdirected = undefined;
+    this.inner.export(spans, (answered) => {
+      // The exporter counts a web page with a 200 as delivered.
+      const misdirected = this.answer.misdirected;
+      const result: ExportResult =
+        misdirected && answered.code === ExportResultCode.SUCCESS
+          ? { code: ExportResultCode.FAILED, error: new Error(misdirected) }
+          : answered;
       if (slowTimer !== null) clearTimeout(slowTimer);
       this.delivery?.recordTraceInFlight(-spans.length);
       // recordDrop never throws, but this callback runs on the exporter's
@@ -582,10 +597,15 @@ export class DropReportingExporter implements SpanExporter {
           const refused = this.answer.status === 429;
           this.delivery?.recordDeliveryDrop(
             spans.length,
-            refused ? "HTTP 429" : describeExportError(result.error),
+            misdirected ?? (refused ? "HTTP 429" : describeExportError(result.error)),
           );
-          const reason = refused ? REASON_QUOTA_REJECTED : dropReasonForExportError(result.error);
+          const reason = misdirected
+            ? REASON_ENDPOINT_REJECTED
+            : refused
+              ? REASON_QUOTA_REJECTED
+              : dropReasonForExportError(result.error);
           recordDrop(reason, "span", spans.length, {
+            message: misdirected,
             retryAfterSeconds: refused ? this.answer.retryAfterSeconds : undefined,
             status: (result.error as { code?: unknown } | undefined)?.code as number | undefined,
             host: this.host,

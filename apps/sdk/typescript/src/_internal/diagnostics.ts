@@ -142,7 +142,7 @@ export interface DropDetail {
   unreachable?: boolean;
   /** The data was sent but not answered in time, so the server may have saved it. */
   timedOut?: boolean;
-  /** A 429 only: the server's own sentence, which names the limit and when it resets. */
+  /** A 429: the server's own sentence, naming the limit and its reset. A redirect or web page: what came back. */
   message?: string;
   /** A 429 only: seconds until Amund accepts data again. */
   retryAfterSeconds?: number;
@@ -202,6 +202,9 @@ export function dropWarning(
       detail.message ??
       `A plan or rate limit was reached. New data is accepted again in about ${detail.retryAfterSeconds} seconds. See https://docs.amundai.com/limits.`;
     return `amund: Amund refused ${count}, now dropped. ${why}`;
+  }
+  if (reason === REASON_ENDPOINT_REJECTED && detail?.message) {
+    return `amund: ${count} dropped: ${detail.message}.`;
   }
   if (detail?.timedOut) {
     return `amund: no answer from the Amund API in time: ${count} counted as dropped, but they may have been received.`;
@@ -703,6 +706,7 @@ export async function flushOnce(): Promise<void> {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ events: batch }),
+        redirect: "manual",
       });
     } catch {
       // Network fault. No retry — a retry loop here would amplify exactly the

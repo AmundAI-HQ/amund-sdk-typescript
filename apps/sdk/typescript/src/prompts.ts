@@ -7,6 +7,8 @@
  * `amund.get_prompt`.
  */
 
+import { nonApiAnswer } from "./_internal/answers";
+
 /** Timeout for the single fetch request, in ms. */
 const FETCH_TIMEOUT_MS = 5_000;
 
@@ -107,6 +109,7 @@ export async function fetchPrompt(
     resp = await globalThis.fetch(url.toString(), {
       method: "GET",
       headers,
+      redirect: "manual",
       signal: controller.signal,
     });
   } finally {
@@ -116,6 +119,8 @@ export async function fetchPrompt(
   if (resp.status === 304) {
     return { notModified: true, etag: resp.headers.get("ETag") ?? ifNoneMatch };
   }
+  const misdirected = nonApiAnswer(resp);
+  if (misdirected) throw new PromptError(`Prompt fetch ${misdirected}.`);
   if (resp.status === 403) {
     throw new PromptAccessError(
       "This API key cannot fetch hosted prompts: it is missing the 'prompts:read' scope. " +

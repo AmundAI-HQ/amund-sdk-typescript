@@ -26,6 +26,7 @@
  *     A future change can add `navigator.sendBeacon` for last-gasp delivery.
  */
 
+import { nonApiAnswer } from "./answers";
 import {
   isNetworkError,
   noteDelivered,
@@ -620,6 +621,7 @@ export class BatchTransport {
               "User-Agent": `amund-typescript/${SDK_VERSION}`,
             },
             body,
+            redirect: "manual",
             signal: controller.signal,
           }),
           deadline,
@@ -628,6 +630,15 @@ export class BatchTransport {
         // response we are already receiving — no config round-trip.
         setLevel(resp.headers.get("X-Amund-Diagnostics"));
         lastUnreachable = false;
+
+        const misdirected = nonApiAnswer(resp);
+        if (misdirected) {
+          recordDrop(REASON_ENDPOINT_REJECTED, droppedCategory, droppedCount, {
+            message: misdirected,
+          });
+          this.recordDeliveryDrop(droppedCount, misdirected);
+          return;
+        }
 
         if (resp.ok) {
           noteDelivered();

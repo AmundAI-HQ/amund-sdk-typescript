@@ -12,6 +12,7 @@
  * Browser-safe: uses only `URL`, `AbortController`, and `globalThis.fetch`.
  */
 
+import { nonApiAnswer } from "./_internal/answers";
 import { SDK_VERSION } from "./_internal/transport";
 
 /** API limit per `POST /api/v1/outcomes/by-key` request. */
@@ -227,7 +228,7 @@ function parseRetryAfterMs(raw: string | null): number | undefined {
   return Math.min(seconds * 1000, OUTCOME_RETRY_AFTER_CAP_MS);
 }
 
-/** Retry on network errors/timeouts, 5xx and 429. Never on other 4xx. */
+/** Retry on network errors/timeouts, 5xx and 429. Never on other 4xx, a redirect or a web page. */
 function isRetryableOutcomeError(err: unknown): boolean {
   if (err instanceof OutcomeHttpError) return err.status >= 500 || err.status === 429;
   return true; // fetch rejected: network error or abort/timeout
@@ -267,12 +268,17 @@ async function postByKeyOnce(
         "User-Agent": `amund-typescript/${SDK_VERSION}`,
       },
       body: payload,
+      redirect: "manual",
       signal: controller.signal,
     });
   } finally {
     clearTimeout(timer);
   }
 
+  const misdirected = nonApiAnswer(resp);
+  if (misdirected) {
+    throw new OutcomeHttpError(`${misdirected}. This request was not saved.`, resp.status);
+  }
   if (!resp.ok) {
     let detail = "";
     try {
