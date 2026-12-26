@@ -12,6 +12,8 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+## [0.13.9] — 2026-12-26
+
 ### Fixed
 
 - **A sign-in page or proxy in front of Amund no longer looks like a successful send.** A web page used to count traces and
