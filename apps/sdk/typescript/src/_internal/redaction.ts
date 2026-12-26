@@ -22,6 +22,8 @@
  * mandatory floor in place.
  */
 
+import { sha256HexNode } from "./sha256";
+
 /* ------------------------------------------------------------------------ */
 /*  Pattern catalogue                                                        */
 /* ------------------------------------------------------------------------ */
@@ -737,6 +739,28 @@ export function redactValue(
  */
 export function redactRecordKey(value: string, config: RedactionConfig): string {
   return redactString(value, config, undefined, true);
+}
+
+const MARKER = /\[REDACTED:([a-z_]+)\]/g;
+const USER_ID_CODE_PREFIX = "amund-uid:v1:";
+
+/**
+ * Redact a user ID, sending one that is an email or phone number as a code.
+ *
+ * `[REDACTED:email]` would make every customer the same person. The code is a hash of the
+ * whole ID, and Amund hashes it again with a secret key before storing it. An ID with
+ * any other marker (card, SSN, secret, the customer's own pattern) keeps it, and so does
+ * every ID where SHA-256 is unavailable.
+ */
+export function redactUserId(value: string, config: RedactionConfig): string {
+  const redacted = redactString(value, config);
+  // Already replaced before it reached us: a code could not be traced to a person.
+  if (redacted === value || value.search(MARKER) !== -1) return redacted;
+  for (const [, kind] of redacted.matchAll(MARKER)) {
+    if (kind !== "email" && kind !== "phone") return redacted;
+  }
+  const hex = sha256HexNode(value.trim());
+  return hex === undefined ? redacted : USER_ID_CODE_PREFIX + hex;
 }
 
 /* ------------------------------------------------------------------------ */

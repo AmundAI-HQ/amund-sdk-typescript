@@ -7,34 +7,8 @@
  * and `customer_id` is never touched.
  */
 
+import { sha256HexNode } from "./sha256";
 import { getActiveTraceState, isCaptureEndUser } from "./tracing";
-
-/**
- * Node-only sync SHA-256; returns undefined where `node:crypto` is unavailable
- * (browsers), in which case nothing is captured. `process.getBuiltinModule`
- * works in ESM; `require` covers CJS and older Node.
- */
-function sha256HexNode(text: string): string | undefined {
-  try {
-    if (typeof process !== "undefined" && process.versions?.node) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const proc = process as any;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let cryptoMod: any = proc.getBuiltinModule?.("node:crypto");
-      if (!cryptoMod) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const dynamicRequire = Function("m", "return require(m)") as any as (m: string) => unknown;
-        cryptoMod = dynamicRequire("node:crypto");
-      }
-      if (cryptoMod?.createHash) {
-        return cryptoMod.createHash("sha256").update(text).digest("hex") as string;
-      }
-    }
-  } catch {
-    // fall through
-  }
-  return undefined;
-}
 
 /** `"h:" + sha256(value)[:32]`, or undefined for an empty / non-string value. */
 export function hashEndUser(value: unknown): string | undefined {
