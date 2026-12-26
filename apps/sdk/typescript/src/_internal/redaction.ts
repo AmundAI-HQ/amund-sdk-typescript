@@ -140,7 +140,7 @@ export const SECRET_ASSIGNMENT_SOURCE =
   AUTH_SCHEME +
   "(?:" +
   NESTED_JSON_VALUE +
-  '|"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|\\2[^"]*?(?<!\\\\)\\2|\\2[^"]*$|\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]]+)' +
+  '|"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|\\2[^"]*?(?<!\\\\)\\2|\\2[^"]*$|(?:\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]])+)' +
   "|" +
   // Branch 2: unquoted key (`password=hunter2`, `client_secret: abcd1234`,
   // `authorization: Bearer ...`). Bare `secret` requires `=`, because with
@@ -150,7 +150,7 @@ export const SECRET_ASSIGNMENT_SOURCE =
   ")\\s*[=:]|\\bsecret\\s*=)" +
   "\\s*" +
   AUTH_SCHEME +
-  '(?:"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|(\\\\+")[^"]*?(?<!\\\\)\\3|\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]]+)';
+  '(?:"(?:\\\\.|[^"\\\\])*"|\'(?:\\\\.|[^\'\\\\])*\'|(\\\\+")[^"]*?(?<!\\\\)\\3|(?:\\[REDACTED:[a-z_]+\\]|[^\\s"\',}\\]])+)';
 
 const SECRET_KEY_NAME_RE = new RegExp(`(?:${SECRET_ASSIGNMENT_KEYS})$`, "i");
 
@@ -751,7 +751,9 @@ export function redactJsonText(value: string, config: RedactionConfig): string {
   return out === value ? out : quoteMarkers(out);
 }
 
-const BARE_MARKER = /("(?:\\.|[^"\\])*")|[-+.0-9eE]{0,40}(\[REDACTED:[a-z_]+\])[-+.0-9eE]{0,40}/g;
+// The closing quote is optional: cut-off text must not be scanned again and again.
+const BARE_MARKER =
+  /("[^"\\]*(?:\\.[^"\\]*)*"?)|[-+.0-9eE]{0,40}(\[REDACTED:[a-z_]+\])[-+.0-9eE]{0,40}/g;
 
 function isJson(text: string): boolean {
   try {

@@ -7,7 +7,7 @@ import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
 import { describe, expect, it } from "vitest";
 
 import { RedactingSpanExporter } from "../src/_internal/otel-provider";
-import { buildRedactionConfig } from "../src/_internal/redaction";
+import { buildRedactionConfig, quoteMarkers } from "../src/_internal/redaction";
 
 const AADHAAR = "234123451235"; // made up, passes the checksum
 
@@ -38,6 +38,14 @@ describe("redaction on export", () => {
       expect(out.text).toBe("aadhaar [REDACTED:aadhaar]");
       expect(sent).not.toContain("hunter2");
     }
+  });
+
+  it("is quick on a long cut-off payload, and does not throw on a huge one", () => {
+    const cut = (n: number) => `{"n": [REDACTED:phone], "a": "${'\\"k\\":'.repeat(n)}`;
+    const start = performance.now();
+    expect(quoteMarkers(cut(10_000))).toBe(cut(10_000)); // took 5 s when quadratic
+    expect(quoteMarkers(cut(1_500_000))).toHaveLength(cut(1_500_000).length);
+    expect(performance.now() - start).toBeLessThan(3000);
   });
 
   it("keeps text that cannot be repaired redacted, and large numbers exact", () => {
