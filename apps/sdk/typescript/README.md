@@ -600,6 +600,9 @@ init({
 - **Mandatory patterns cannot be disabled at the SDK.** Trying to
   disable `api_key_prefixed`, `jwt`, `credit_card`, or `ssn_us` makes
   `init()` throw at construction time.
+- **Three built-in patterns are off by default.** Add `"phone_in"` (Indian
+  mobiles without +91, such as `98765 43210`), `"upi_in"` (UPI IDs) or
+  `"ip_address"` to `extraPatterns` to turn them on.
 - **Invalid extra regexes throw at `init()`.** Each entry must compile
   via `new RegExp(...)`; the array must be ≤ 10 entries, each pattern
   ≤ 256 characters.
