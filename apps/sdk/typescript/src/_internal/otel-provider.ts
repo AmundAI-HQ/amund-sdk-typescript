@@ -119,7 +119,7 @@ import {
 } from "./attribution";
 import { runStateAttributes } from "./run-state";
 import {
-  INDIA_PII_PATTERNS,
+  idRedactionConfig,
   redactForCut,
   redactJsonText,
   redactRecordKey,
@@ -360,10 +360,7 @@ export function ratioSample(traceIdHex: string, rate: number): boolean {
 /*  Redacting exporter — single redaction pass, off the hot path            */
 /* ------------------------------------------------------------------------ */
 
-/**
- * Ids and labels that outcomes, threads and users are matched on. The server keeps them as sent, so an
- * order number that looks like an Aadhaar number or a PAN must stay whole.
- */
+/** Redacted with `idRedactionConfig`. `tracing.ts::redactTraceIds` does the same for the JSON path. */
 const ID_ATTRS = /^amund\.(?:record_key\..*|thread_id|user_id|user_metadata|process_id)$/;
 
 function redactAttrValue(value: unknown, config: RedactionConfig): unknown {
@@ -417,12 +414,7 @@ export class RedactingSpanExporter implements SpanExporter {
     }
     const config = this.redactionConfig;
     if (config && (config.enabled || config.extraCompiled.length > 0)) {
-      const idConfig: RedactionConfig = {
-        ...config,
-        enabledPatterns: new Set(
-          [...config.enabledPatterns].filter((key) => !INDIA_PII_PATTERNS.has(key)),
-        ),
-      };
+      const idConfig = idRedactionConfig(config);
       for (const span of spans) {
         const attrs = span.attributes;
         if (!attrs) continue;

@@ -789,6 +789,17 @@ export function redactRecordKey(value: string, config: RedactionConfig): string 
   return redactString(value, config, undefined, true);
 }
 
+/**
+ * The config for ids that outcomes, threads and users are matched on. The server keeps them as
+ * sent, so an order number that looks like an Aadhaar number or a PAN must stay whole.
+ */
+export function idRedactionConfig(config: RedactionConfig): RedactionConfig {
+  const enabledPatterns = new Set(
+    [...config.enabledPatterns].filter((key) => !INDIA_PII_PATTERNS.has(key)),
+  );
+  return { ...config, enabledPatterns };
+}
+
 /* ------------------------------------------------------------------------ */
 /*  JSON text                                                                */
 /* ------------------------------------------------------------------------ */

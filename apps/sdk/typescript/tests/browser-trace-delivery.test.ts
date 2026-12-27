@@ -78,6 +78,20 @@ describe("browser build — trace delivery", () => {
   });
 });
 
+describe("browser build — redaction", () => {
+  it("redacts ids", () => {
+    const sink: Captured[] = [];
+    setTransport(fakeTransport(sink));
+    const ids = { userId: "a@b.com", threadId: "a@b.com", recordKeys: { order: "4155552671" } };
+    runSync({ agentName: "browser-agent", ...ids }, () => undefined);
+    expect(sink[0]!.traces[0]!.trace).toMatchObject({
+      user_id: "[REDACTED:email]",
+      thread_id: "[REDACTED:email]",
+      record_keys: { order: "4155552671" },
+    });
+  });
+});
+
 describe("browser build — run state", () => {
   // @spec: EVAL-SETTLE-03
   it("sends markWaiting on the JSON transport while the run is open", () => {
