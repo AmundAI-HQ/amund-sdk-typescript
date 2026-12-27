@@ -47,6 +47,7 @@ export const PATTERN_ORDER: readonly string[] = [
   "aadhaar_in",
   "pan_in",
   "upi_in",
+  "phone_in",
   // Last: the value-shaped patterns above are more specific, so a JWT inside
   // `authorization: Bearer eyJ...` gets its own tag before this one runs.
   "secret_assignment",
@@ -61,10 +62,22 @@ export const MANDATORY_PATTERNS: ReadonlySet<string> = new Set([
 ]);
 
 /** India PII pack (DPDP Act 2023). Aadhaar and PAN are also on by default. */
-export const INDIA_PII_PATTERNS: ReadonlySet<string> = new Set(["aadhaar_in", "pan_in", "upi_in"]);
+export const INDIA_PII_PATTERNS: ReadonlySet<string> = new Set([
+  "aadhaar_in",
+  "pan_in",
+  "upi_in",
+  "phone_in",
+]);
 
-/** Patterns that ship disabled by default (opt-in). */
-export const DEFAULT_OFF_PATTERNS: ReadonlySet<string> = new Set(["ip_address", "upi_in"]);
+/**
+ * Patterns that ship disabled by default. Put a key in `extraPatterns`, beside your own
+ * regexes, to turn one on (amund-agile#324).
+ */
+export const DEFAULT_OFF_PATTERNS: ReadonlySet<string> = new Set([
+  "ip_address",
+  "upi_in",
+  "phone_in",
+]);
 
 /**
  * Short replacement keys. The replacement format is `[REDACTED:<short>]`.
@@ -82,6 +95,7 @@ const SHORT_KEYS: Record<string, string> = {
   aadhaar_in: "aadhaar",
   pan_in: "pan",
   upi_in: "upi",
+  phone_in: "phone",
   secret_assignment: "secret", // pragma: allowlist secret — a label, not a value
 };
 
@@ -341,6 +355,15 @@ const PATTERNS: Record<string, RegExp> = {
       ")\\b(?!\\.[A-Za-z])",
     "gi",
   ),
+  // Indian mobile: 10 digits starting 6-9, optional +91, 91 or 0 in front, optional space or
+  // dash in the middle. Opt-in: "98765 43210" is also two 5-digit numbers side by side.
+  // The last part leaves the account ID of an ARN alone.
+  phone_in: new RegExp(
+    "(?:(?<![A-Za-z0-9_])|(?<=\\\\[nrt])|(?<=\\\\u[0-9a-fA-F]{4}))(?<![0-9][.\\-])" +
+      "(?:\\+?91[ \\-]?|0[ \\-]?)?[6-9][0-9]{4}[ \\-]?[0-9]{5}" +
+      "(?![A-Za-z0-9_])(?![.\\-][0-9])(?!:[a-z])",
+    "g",
+  ),
   // MHQ-973 — key-context secret assignment. Every pattern above is
   // VALUE-shaped: it recognises a credential by its own format. That cannot
   // catch `password=hunter2` — `hunter2` is an ordinary word, and only the KEY
@@ -363,7 +386,10 @@ export interface RedactionOptions {
   enabled?: boolean;
   /** Pattern keys to selectively disable (mandatory keys rejected). */
   disabledPatterns?: string[];
-  /** Customer-supplied regex strings (ECMAScript syntax). */
+  /**
+   * Your own regex strings (ECMAScript syntax). The key of an optional built-in
+   * (`"phone_in"`, `"upi_in"`) turns that pattern on.
+   */
   extraPatterns?: string[];
 }
 
@@ -395,7 +421,11 @@ export function buildRedactionConfig(options?: RedactionOptions): RedactionConfi
 
   // Custom regex validation (runs even when built-ins are disabled so
   // `enabled: false` + `extraPatterns` still enforces customer rules).
-  const extraInput = opts.extraPatterns ?? [];
+  const allExtras = opts.extraPatterns ?? [];
+  const optedIn = PATTERN_ORDER.filter(
+    (key) => DEFAULT_OFF_PATTERNS.has(key) && allExtras.includes(key),
+  );
+  const extraInput = allExtras.filter((raw) => !optedIn.includes(raw));
   if (extraInput.length > EXTRA_PATTERN_CAP) {
     throw new Error(
       `too many redaction extra patterns: ${extraInput.length} (max ${EXTRA_PATTERN_CAP})`,
@@ -420,9 +450,10 @@ export function buildRedactionConfig(options?: RedactionOptions): RedactionConfi
   }
 
   if (!enabled) {
+    // The built-ins are off, except the ones the caller asked for by name.
     return {
-      enabled: false,
-      enabledPatterns: new Set<string>(),
+      enabled: optedIn.length > 0,
+      enabledPatterns: new Set(optedIn),
       extraCompiled,
     };
   }
@@ -438,16 +469,11 @@ export function buildRedactionConfig(options?: RedactionOptions): RedactionConfi
   // Active set: every catalogue key NOT in default-off NOT in disabled.
   const active = new Set<string>();
   for (const key of PATTERN_ORDER) {
+    if (optedIn.includes(key)) active.add(key);
     if (DEFAULT_OFF_PATTERNS.has(key)) continue;
     if (disabled.has(key)) continue;
     active.add(key);
   }
-  // Re-add any default-off pattern the user explicitly opted in to via a
-  // `disabledPatterns` membership check is the wrong direction — the only
-  // way to enable `ip_address` from the SDK today is through a future
-  // `enabledPatterns` option. The spec keeps it default-off; tests pass
-  // an explicit `enabledPatterns` set via the lower-level `redactString`.
-
   return {
     enabled: true,
     enabledPatterns: active,
@@ -569,6 +595,7 @@ const ID_SHIELDED_PATTERNS: ReadonlySet<string> = new Set([
   "phone_e164",
   "ssn_us",
   "aadhaar_in",
+  "phone_in",
 ]);
 const ID_TOKEN = new RegExp(
   "(?<![\\w@.])(?:" +
