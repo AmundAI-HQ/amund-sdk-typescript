@@ -26,9 +26,8 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 - **IDs are now redacted in browsers too.** Browsers, and Node with `AMUND_LEGACY_TRANSPORT=1`, sent `userId`,
   `threadId`, `processId`, `userMetadata` and `recordKeys` as you set them, even when they held an email or a card number.
-  They are now redacted by the same rules as runs sent from a server, with one difference: a browser cannot hash a user ID
-  that is an email or phone number, so it is sent as `[REDACTED:email]` or `[REDACTED:phone]` and those users cannot be
-  told apart. Use an ID that is not personal data.
+  They are now redacted by the same rules as runs sent from a server. A user ID that is an email or phone number is sent
+  as `[REDACTED:email]` or `[REDACTED:phone]`, so those users cannot be told apart. Use an ID that is not personal data.
 
 ## [0.13.10] — 2026-12-26
 

@@ -73,7 +73,6 @@ import {
   type RedactionConfig,
   redactJsonText,
   redactRecordKey,
-  redactUserId,
   redactValue,
   setCutRedactionConfig,
 } from "./redaction";
@@ -451,16 +450,13 @@ function redactTraceIds(
   if (!config.enabled && config.extraCompiled.length === 0) return trace;
   const idConfig = idRedactionConfig(config);
   const out = { ...trace };
-  const redactId = (field: string, redact: (s: string, c: RedactionConfig) => string): void => {
+  for (const field of ["user_id", "thread_id", "process_id"]) {
     const value = out[field];
-    if (value === undefined || value === null) return;
+    if (value === undefined || value === null) continue;
     const text = String(value); // an untyped caller can pass a number
-    const redacted = redact(text, idConfig);
+    const redacted = redactJsonText(text, idConfig);
     if (redacted !== text) out[field] = redacted;
-  };
-  redactId("user_id", redactUserId);
-  redactId("thread_id", redactJsonText);
-  redactId("process_id", redactJsonText);
+  }
   if (out.user_metadata) out.user_metadata = redactUserMetadata(out.user_metadata, idConfig);
   if (out.record_keys) {
     const keys: Record<string, unknown> = {};

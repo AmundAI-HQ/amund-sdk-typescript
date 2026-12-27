@@ -35,9 +35,6 @@ vi.mock("../src/_internal/otel-provider", () => ({
   TRUNCATION_MARKER: "…[truncated]",
 }));
 
-// Browsers have no `node:crypto`.
-vi.mock("../src/_internal/sha256", () => ({ sha256HexNode: () => undefined }));
-
 const { markWaiting, runSync, sendTrace, setTransport } = await import("../src/_internal/tracing");
 
 interface Captured {
@@ -82,7 +79,7 @@ describe("browser build — trace delivery", () => {
 });
 
 describe("browser build — redaction", () => {
-  it("redacts ids, with a marker for an email user ID because it cannot be hashed", () => {
+  it("redacts ids", () => {
     const sink: Captured[] = [];
     setTransport(fakeTransport(sink));
     const ids = { userId: "a@b.com", threadId: "a@b.com", recordKeys: { order: "4155552671" } };

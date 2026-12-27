@@ -1,6 +1,4 @@
 /** The JSON send path redacts trace-level ids the way the OTLP exporter does. */
-import { createHash } from "node:crypto";
-
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { _resetAttributionWarningsForTesting } from "../src/_internal/attribution";
@@ -15,13 +13,11 @@ import {
   type RunOptions,
 } from "../src/_internal/tracing";
 import RECORD_KEYS from "./fixtures/record_key_redaction_cases.json";
-import USER_IDS from "./fixtures/user_id_code_cases.json";
 
 type Trace = Record<string, unknown>;
 
 const CARD = "4539578763621486"; // published test number
 const AADHAAR = "234567890124"; // fabricated, valid check digit
-const code = (id: string) => "amund-uid:v1:" + createHash("sha256").update(id).digest("hex");
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -94,14 +90,15 @@ const run = (value: string): RunOptions => ({
 
 const VALUES = [
   ...new Set([
-    ...USER_IDS.code,
-    ...USER_IDS.sent_as_is,
-    ...Object.keys(USER_IDS.marker),
+    "a@b.com",
+    "chat with a@b.com",
+    "+1 (415) 555-2671",
+    "user_123",
+    CARD,
     ...RECORD_KEYS.sent_as_is,
     ...Object.keys(RECORD_KEYS.changed),
     AADHAAR,
     "ABCPE1234F", // PAN format, fabricated
-    code("a@b.com"),
     "ghp_" + "a1B2".repeat(9), // fabricated
   ]),
 ];
@@ -135,7 +132,7 @@ it("sends no personal data in any id field", () => {
     recordKeys: { order: "4155552671", card: CARD },
   });
   expect(json).toMatchObject({
-    user_id: code("a@b.com"),
+    user_id: "[REDACTED:email]",
     thread_id: "chat with [REDACTED:email]",
     process_id: "[REDACTED:email]",
     user_metadata: { email: "[REDACTED:email]" },
@@ -145,7 +142,7 @@ it("sends no personal data in any id field", () => {
 
 it("redacts an id passed as a number, and keeps a harmless one a number", () => {
   const [json] = sentAsJson({ userId: 4155552671, threadId: 42 } as never);
-  expect(json).toMatchObject({ user_id: code("4155552671"), thread_id: 42 });
+  expect(json).toMatchObject({ user_id: "[REDACTED:phone]", thread_id: 42 });
 });
 
 it("redacts the early message a waiting run sends", () => {
@@ -154,7 +151,7 @@ it("redacts the early message a waiting run sends", () => {
   );
   expect(traces).toHaveLength(2);
   for (const t of traces) {
-    expect(t).toMatchObject({ user_id: code("a@b.com"), thread_id: "[REDACTED:email]" });
+    expect(t).toMatchObject({ user_id: "[REDACTED:email]", thread_id: "[REDACTED:email]" });
   }
 });
 

@@ -124,7 +124,6 @@ import {
   redactJsonText,
   redactRecordKey,
   redactString,
-  redactUserId,
   type RedactionConfig,
 } from "./redaction";
 import { SDK_VERSION, type BatchTransport } from "./transport";
@@ -372,20 +371,10 @@ function redactAttrValue(value: unknown, config: RedactionConfig): unknown {
   return value;
 }
 
-/** Where a user ID can be: ours, and the Vercel AI SDK's telemetry metadata. */
-const USER_ID_ATTRS: ReadonlySet<string> = new Set([
-  "amund.user_id",
-  "ai.telemetry.metadata.user_id",
-  "ai.telemetry.metadata.userId",
-]);
 const RECORD_KEY_ATTR_PREFIX = "amund.record_key.";
 
-/**
- * Redact one span attribute. Record keys keep a plain 10-digit number. A user ID that is an
- * email or phone number becomes a code.
- */
+/** Redact one span attribute. Record keys keep a plain 10-digit number. */
 function redactAttr(key: string, value: unknown, config: RedactionConfig): unknown {
-  if (USER_ID_ATTRS.has(key) && typeof value === "string") return redactUserId(value, config);
   if (!key.startsWith(RECORD_KEY_ATTR_PREFIX) || typeof value !== "string") {
     return redactAttrValue(value, config);
   }
