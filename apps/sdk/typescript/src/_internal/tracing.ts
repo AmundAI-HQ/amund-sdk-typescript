@@ -60,6 +60,7 @@ import {
   safeEntries,
   warnOnce,
   warnPromptRejected,
+  warnRecordKeyRedacted,
   type PromptRef,
 } from "./attribution";
 import { isLegacyTransport, isValidInternalSource } from "./env";
@@ -68,7 +69,11 @@ import { otelSpanIdFor } from "./span-ids";
 import { report, setRedactionConfig as setDiagnosticsRedactionConfig } from "./diagnostics";
 import {
   buildRedactionConfig,
+  idRedactionConfig,
   type RedactionConfig,
+  redactJsonText,
+  redactRecordKey,
+  redactUserId,
   redactValue,
   setCutRedactionConfig,
 } from "./redaction";
@@ -435,10 +440,56 @@ function redactTraceDict(
   return out;
 }
 
+/**
+ * Redact the trace-level ids for the JSON path, with the rules `RedactingSpanExporter` applies on
+ * the OTLP path. Called only when the JSON path sends, so no id is redacted twice.
+ */
+function redactTraceIds(
+  trace: Record<string, unknown>,
+  config: RedactionConfig,
+): Record<string, unknown> {
+  if (!config.enabled && config.extraCompiled.length === 0) return trace;
+  const idConfig = idRedactionConfig(config);
+  const out = { ...trace };
+  const redactId = (field: string, redact: (s: string, c: RedactionConfig) => string): void => {
+    const value = out[field];
+    if (value === undefined || value === null) return;
+    const text = String(value); // an untyped caller can pass a number
+    const redacted = redact(text, idConfig);
+    if (redacted !== text) out[field] = redacted;
+  };
+  redactId("user_id", redactUserId);
+  redactId("thread_id", redactJsonText);
+  redactId("process_id", redactJsonText);
+  if (out.user_metadata) out.user_metadata = redactUserMetadata(out.user_metadata, idConfig);
+  if (out.record_keys) {
+    const keys: Record<string, unknown> = {};
+    for (const [type, value] of safeEntries(out.record_keys)) {
+      keys[type] = typeof value === "string" ? redactRecordKey(value, idConfig) : value;
+      if (keys[type] !== value) warnRecordKeyRedacted(type);
+    }
+    out.record_keys = keys;
+  }
+  return out;
+}
+
+/** As JSON text, the way the exporter sees it, so that names are redacted as well as values. */
+function redactUserMetadata(metadata: unknown, config: RedactionConfig): unknown {
+  const text = JSON.stringify(metadata);
+  const redacted = redactJsonText(text, config);
+  if (redacted === text) return metadata;
+  try {
+    return JSON.parse(redacted);
+  } catch {
+    // A custom pattern removed part of the JSON syntax.
+    return redactValue(metadata, config);
+  }
+}
+
 /** Root-span metadata key holding the framework's own root name under `run()`. */
 const FRAMEWORK_ROOT_KEY = "framework_root";
 
-/** Trace-level wire fields. Not redacted. */
+/** Trace-level wire fields. Not redacted: see `redactTraceDict` and `redactTraceIds`. */
 function buildTraceFields(state: TraceState, rootSpan: SpanData): Record<string, unknown> {
   const trace: Record<string, unknown> = {
     trace_id: state.traceId,
@@ -577,7 +628,13 @@ function shipEntry(entry: {
     if (transport !== null) {
       try {
         transport.track({
-          traces: [{ ...entry, spans: entry.spans.map(foldRunStateIntoMetadata) }],
+          traces: [
+            {
+              ...entry,
+              trace: redactTraceIds(entry.trace, redactionConfig),
+              spans: entry.spans.map(foldRunStateIntoMetadata),
+            },
+          ],
         });
       } catch {
         // never propagate

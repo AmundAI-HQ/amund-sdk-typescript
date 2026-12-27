@@ -35,6 +35,9 @@ vi.mock("../src/_internal/otel-provider", () => ({
   TRUNCATION_MARKER: "…[truncated]",
 }));
 
+// Browsers have no `node:crypto`.
+vi.mock("../src/_internal/sha256", () => ({ sha256HexNode: () => undefined }));
+
 const { markWaiting, runSync, sendTrace, setTransport } = await import("../src/_internal/tracing");
 
 interface Captured {
@@ -75,6 +78,20 @@ describe("browser build — trace delivery", () => {
   it("does not throw when no transport is configured yet", () => {
     // Uninitialized SDK: dropping is correct here, crashing the host app is not.
     expect(() => sendTrace({ trace: { trace_id: "c".repeat(32) }, spans: [] })).not.toThrow();
+  });
+});
+
+describe("browser build — redaction", () => {
+  it("redacts ids, with a marker for an email user ID because it cannot be hashed", () => {
+    const sink: Captured[] = [];
+    setTransport(fakeTransport(sink));
+    const ids = { userId: "a@b.com", threadId: "a@b.com", recordKeys: { order: "4155552671" } };
+    runSync({ agentName: "browser-agent", ...ids }, () => undefined);
+    expect(sink[0]!.traces[0]!.trace).toMatchObject({
+      user_id: "[REDACTED:email]",
+      thread_id: "[REDACTED:email]",
+      record_keys: { order: "4155552671" },
+    });
   });
 });
 
