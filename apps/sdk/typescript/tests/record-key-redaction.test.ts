@@ -1,4 +1,4 @@
-/** Record keys keep plain 10-digit numbers. The cases are shared with the Python SDK. */
+/** Record keys keep order numbers. The cases are shared with the Python SDK. */
 import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -34,6 +34,10 @@ it("still removes a secret and a custom pattern", () => {
 
 it.each(["amund.input", "amund.process_id"])("still removes the same number from %s", (attr) => {
   expect(sent({ [attr]: "4155552671" })[attr]).toBe("[REDACTED:phone]");
+});
+
+it("still gives a long number elsewhere the plain card check", () => {
+  expect(sent({ "amund.input": "5712345678903" })["amund.input"]).toBe("[REDACTED:credit_card]");
 });
 
 it("warns once per key type, without the value", () => {

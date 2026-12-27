@@ -49,6 +49,7 @@ export const PATTERN_ORDER: readonly string[] = [
   "aadhaar_in",
   "pan_in",
   "upi_in",
+  "phone_in",
   // Last: the value-shaped patterns above are more specific, so a JWT inside
   // `authorization: Bearer eyJ...` gets its own tag before this one runs.
   "secret_assignment",
@@ -63,10 +64,22 @@ export const MANDATORY_PATTERNS: ReadonlySet<string> = new Set([
 ]);
 
 /** India PII pack (DPDP Act 2023). Aadhaar and PAN are also on by default. */
-export const INDIA_PII_PATTERNS: ReadonlySet<string> = new Set(["aadhaar_in", "pan_in", "upi_in"]);
+export const INDIA_PII_PATTERNS: ReadonlySet<string> = new Set([
+  "aadhaar_in",
+  "pan_in",
+  "upi_in",
+  "phone_in",
+]);
 
-/** Patterns that ship disabled by default (opt-in). */
-export const DEFAULT_OFF_PATTERNS: ReadonlySet<string> = new Set(["ip_address", "upi_in"]);
+/**
+ * Patterns that ship disabled by default. Put a key in `extraPatterns`, beside your own
+ * regexes, to turn one on (amund-agile#324).
+ */
+export const DEFAULT_OFF_PATTERNS: ReadonlySet<string> = new Set([
+  "ip_address",
+  "upi_in",
+  "phone_in",
+]);
 
 /**
  * Short replacement keys. The replacement format is `[REDACTED:<short>]`.
@@ -84,6 +97,7 @@ const SHORT_KEYS: Record<string, string> = {
   aadhaar_in: "aadhaar",
   pan_in: "pan",
   upi_in: "upi",
+  phone_in: "phone",
   secret_assignment: "secret", // pragma: allowlist secret — a label, not a value
 };
 
@@ -343,6 +357,15 @@ const PATTERNS: Record<string, RegExp> = {
       ")\\b(?!\\.[A-Za-z])",
     "gi",
   ),
+  // Indian mobile: 10 digits starting 6-9, optional +91, 91 or 0 in front, optional space or
+  // dash in the middle. Opt-in: "98765 43210" is also two 5-digit numbers side by side.
+  // The last part leaves the account ID of an ARN alone.
+  phone_in: new RegExp(
+    "(?:(?<![A-Za-z0-9_])|(?<=\\\\[nrt])|(?<=\\\\u[0-9a-fA-F]{4}))(?<![0-9][.\\-])" +
+      "(?:\\+?91[ \\-]?|0[ \\-]?)?[6-9][0-9]{4}[ \\-]?[0-9]{5}" +
+      "(?![A-Za-z0-9_])(?![.\\-][0-9])(?!:[a-z])",
+    "g",
+  ),
   // MHQ-973 — key-context secret assignment. Every pattern above is
   // VALUE-shaped: it recognises a credential by its own format. That cannot
   // catch `password=hunter2` — `hunter2` is an ordinary word, and only the KEY
@@ -365,7 +388,10 @@ export interface RedactionOptions {
   enabled?: boolean;
   /** Pattern keys to selectively disable (mandatory keys rejected). */
   disabledPatterns?: string[];
-  /** Customer-supplied regex strings (ECMAScript syntax). */
+  /**
+   * Your own regex strings (ECMAScript syntax). The key of an optional built-in
+   * (`"phone_in"`, `"upi_in"`) turns that pattern on.
+   */
   extraPatterns?: string[];
 }
 
@@ -397,7 +423,11 @@ export function buildRedactionConfig(options?: RedactionOptions): RedactionConfi
 
   // Custom regex validation (runs even when built-ins are disabled so
   // `enabled: false` + `extraPatterns` still enforces customer rules).
-  const extraInput = opts.extraPatterns ?? [];
+  const allExtras = opts.extraPatterns ?? [];
+  const optedIn = PATTERN_ORDER.filter(
+    (key) => DEFAULT_OFF_PATTERNS.has(key) && allExtras.includes(key),
+  );
+  const extraInput = allExtras.filter((raw) => !optedIn.includes(raw));
   if (extraInput.length > EXTRA_PATTERN_CAP) {
     throw new Error(
       `too many redaction extra patterns: ${extraInput.length} (max ${EXTRA_PATTERN_CAP})`,
@@ -422,9 +452,10 @@ export function buildRedactionConfig(options?: RedactionOptions): RedactionConfi
   }
 
   if (!enabled) {
+    // The built-ins are off, except the ones the caller asked for by name.
     return {
-      enabled: false,
-      enabledPatterns: new Set<string>(),
+      enabled: optedIn.length > 0,
+      enabledPatterns: new Set(optedIn),
       extraCompiled,
     };
   }
@@ -440,16 +471,11 @@ export function buildRedactionConfig(options?: RedactionOptions): RedactionConfi
   // Active set: every catalogue key NOT in default-off NOT in disabled.
   const active = new Set<string>();
   for (const key of PATTERN_ORDER) {
+    if (optedIn.includes(key)) active.add(key);
     if (DEFAULT_OFF_PATTERNS.has(key)) continue;
     if (disabled.has(key)) continue;
     active.add(key);
   }
-  // Re-add any default-off pattern the user explicitly opted in to via a
-  // `disabledPatterns` membership check is the wrong direction — the only
-  // way to enable `ip_address` from the SDK today is through a future
-  // `enabledPatterns` option. The spec keeps it default-off; tests pass
-  // an explicit `enabledPatterns` set via the lower-level `redactString`.
-
   return {
     enabled: true,
     enabledPatterns: active,
@@ -571,6 +597,7 @@ const ID_SHIELDED_PATTERNS: ReadonlySet<string> = new Set([
   "phone_e164",
   "ssn_us",
   "aadhaar_in",
+  "phone_in",
 ]);
 const ID_TOKEN = new RegExp(
   "(?<![\\w@.])(?:" +
@@ -579,15 +606,32 @@ const ID_TOKEN = new RegExp(
     ")(?![0-9A-Za-z])(?![\\w.+\\-]*@)(?!\\.[A-Za-z]{2,})",
   "g",
 );
+/** Amazon order numbers. The first ten digits read as a phone number. */
+const AMAZON_ORDER = /(?<![0-9+.\-])[0-9]{3}-[0-9]{7}-[0-9]{7}(?![0-9]|[.\-][0-9])/g;
+/**
+ * Prefix and length of the card networks, checked together with Luhn on a record key: one in ten
+ * long numbers passes Luhn by chance. The Python SDK has the same list.
+ */
+const CARD_FORMAT = new RegExp(
+  "^(?:4(?:[0-9]{15}|[0-9]{18})" + // Visa
+    "|(?:5[1-5][0-9]{2}|222[1-9]|22[3-9][0-9]|2[3-6][0-9]{2}|27[01][0-9]|2720)[0-9]{12}" + // Mastercard
+    "|3[47][0-9]{13}" + // American Express
+    "|3(?:0[0-5]|09|[689][0-9])[0-9]{11}(?:[0-9]{2})?" + // Diners Club
+    // Discover, UnionPay, RuPay, JCB, Mir
+    "|(?:6[025][0-9]{2}|64[4-9][0-9]|8[12][0-9]{2}|508[0-9]|35(?:2[89]|[3-8][0-9])|220[0-4])[0-9]{12,15}" +
+    "|(?:5018|5020|5038|5893|6304|6759|676[1-3])[0-9]{12,15})$", // Maestro
+);
 const ID_PLACEHOLDER_RE = /\uE000amund-id-(\d+)\uE000/g;
 
-function shieldIds(s: string, out: string[]): string {
+function shieldIds(s: string, out: string[], recordKey: boolean): string {
   if (s.includes("\uE000")) return s;
   ID_TOKEN.lastIndex = 0;
-  return s.replace(ID_TOKEN, (m) => {
+  const shield = (m: string) => {
     out.push(m);
     return `\uE000amund-id-${out.length - 1}\uE000`;
-  });
+  };
+  const shielded = s.replace(ID_TOKEN, shield);
+  return recordKey ? shielded.replace(AMAZON_ORDER, shield) : shielded;
 }
 
 function unshieldIds(s: string, ids: readonly string[]): string {
@@ -608,7 +652,7 @@ export function redactString(
   s: string,
   config: RedactionConfig,
   enabledOverride?: ReadonlySet<string>,
-  keepBareTenDigits = false,
+  recordKey = false,
 ): string {
   if (!config.enabled && config.extraCompiled.length === 0 && enabledOverride === undefined) {
     return s;
@@ -628,12 +672,16 @@ export function redactString(
       const replacement = `[REDACTED:${SHORT_KEYS[key]}]`;
       // Only the digit-run patterns are kept off identifiers (MHQ-1412).
       const protectedIds: string[] = [];
-      let text = ID_SHIELDED_PATTERNS.has(key) ? shieldIds(out, protectedIds) : out;
+      let text = ID_SHIELDED_PATTERNS.has(key) ? shieldIds(out, protectedIds, recordKey) : out;
       if (key === "credit_card") {
-        text = text.replace(re, (m) => (luhnValid(m) ? replacement : m));
+        text = text.replace(re, (m) =>
+          luhnValid(m) && (!recordKey || CARD_FORMAT.test(m.replace(/[^0-9]/g, "")))
+            ? replacement
+            : m,
+        );
       } else if (key === "aadhaar_in") {
         text = subAadhaar(text, re, replacement);
-      } else if (key === "phone_us" && keepBareTenDigits) {
+      } else if (key === "phone_us" && recordKey) {
         text = text.replace(re, (m) => (/^[0-9]{10}$/.test(m) ? m : replacement));
       } else if (key === "secret_assignment") {
         text = redactSecretContainers(text, replacement).replace(
@@ -731,11 +779,13 @@ export function redactValue(
 }
 
 /**
- * Redact a record key value, leaving a plain 10-digit number as it is.
+ * Redact a record key value, leaving order numbers as they are.
  *
- * Order numbers look exactly like US phone numbers, and replacing them turned different
- * orders into the same text. Everything else is still removed: phone numbers written with
- * `+`, spaces or punctuation, cards, SSNs, emails, secrets and the customer's own patterns.
+ * Order numbers can look like US phone numbers or pass the card check, and replacing them
+ * turned different orders into the same text. Kept: a plain 10-digit number, an Amazon order
+ * number, and a long number without the prefix and length of a real card. Everything else is
+ * still removed: phone numbers written with `+`, spaces or punctuation, cards, SSNs, emails,
+ * secrets and the customer's own patterns.
  */
 export function redactRecordKey(value: string, config: RedactionConfig): string {
   return redactString(value, config, undefined, true);

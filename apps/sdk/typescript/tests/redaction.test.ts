@@ -694,15 +694,34 @@ describe("amund-agile#446 & #451 — JSON secret_assignment & India PII pack", (
   });
 });
 
-const indiaRows: ProviderKeyRow[] = (
-  JSON.parse(
-    readFileSync(resolve(here, "../../shared-fixtures/redaction_india_ids.json"), "utf-8"),
-  ) as { rows: ProviderKeyRow[] }
-).rows;
+const india = JSON.parse(
+  readFileSync(resolve(here, "../../shared-fixtures/redaction_india_ids.json"), "utf-8"),
+) as { rows: ProviderKeyRow[]; opt_in_patterns: string[]; opt_in_rows: ProviderKeyRow[] };
 
 describe("Indian identifiers, shared with the Python SDK and the server (amund-agile#324)", () => {
-  it.each(indiaRows.map((r) => [r.id, r] as const))("%s", (_id, row) => {
+  it.each(india.rows.map((r) => [r.id, r] as const))("%s", (_id, row) => {
     expect(redactString(row.input, buildRedactionConfig())).toBe(row.expected_output);
+  });
+
+  // Mobiles and UPI IDs, once their keys are added as extra patterns.
+  it.each(india.opt_in_rows.map((r) => [r.id, r] as const))("opt-in: %s", (_id, row) => {
+    const cfg = buildRedactionConfig({ extraPatterns: india.opt_in_patterns });
+    expect(redactString(row.input, cfg)).toBe(row.expected_output);
+  });
+
+  it("takes an opt-in key beside own patterns, without using one up", () => {
+    const own = Array.from({ length: 10 }, (_, i) => `ACC-${i}\\d+`);
+    const cfg = buildRedactionConfig({ extraPatterns: ["phone_in", ...own] });
+    expect(redactString("98765 43210 ACC-123 phone_in", cfg)).toBe(
+      "[REDACTED:phone] [REDACTED:custom] phone_in",
+    );
+    // Built-ins off: the one asked for by name still runs, and still keeps IDs whole.
+    const alone = buildRedactionConfig({ enabled: false, extraPatterns: ["phone_in"] });
+    const text = "98765 43210 a@b.com bc41d39a-1234-4de5-83ba-919876543210";
+    expect(redactValue({ q: text, password: "x" }, alone)).toEqual({
+      q: "[REDACTED:phone] a@b.com bc41d39a-1234-4de5-83ba-919876543210",
+      password: "x",
+    });
   });
 });
 
