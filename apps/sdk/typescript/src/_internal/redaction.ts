@@ -604,15 +604,32 @@ const ID_TOKEN = new RegExp(
     ")(?![0-9A-Za-z])(?![\\w.+\\-]*@)(?!\\.[A-Za-z]{2,})",
   "g",
 );
+/** Amazon order numbers. The first ten digits read as a phone number. */
+const AMAZON_ORDER = /(?<![0-9+.\-])[0-9]{3}-[0-9]{7}-[0-9]{7}(?![0-9]|[.\-][0-9])/g;
+/**
+ * Prefix and length of the card networks, checked together with Luhn on a record key: one in ten
+ * long numbers passes Luhn by chance. The Python SDK has the same list.
+ */
+const CARD_FORMAT = new RegExp(
+  "^(?:4(?:[0-9]{15}|[0-9]{18})" + // Visa
+    "|(?:5[1-5][0-9]{2}|222[1-9]|22[3-9][0-9]|2[3-6][0-9]{2}|27[01][0-9]|2720)[0-9]{12}" + // Mastercard
+    "|3[47][0-9]{13}" + // American Express
+    "|3(?:0[0-5]|09|[689][0-9])[0-9]{11}(?:[0-9]{2})?" + // Diners Club
+    // Discover, UnionPay, RuPay, JCB, Mir
+    "|(?:6[025][0-9]{2}|64[4-9][0-9]|8[12][0-9]{2}|508[0-9]|35(?:2[89]|[3-8][0-9])|220[0-4])[0-9]{12,15}" +
+    "|(?:5018|5020|5038|5893|6304|6759|676[1-3])[0-9]{12,15})$", // Maestro
+);
 const ID_PLACEHOLDER_RE = /\uE000amund-id-(\d+)\uE000/g;
 
-function shieldIds(s: string, out: string[]): string {
+function shieldIds(s: string, out: string[], recordKey: boolean): string {
   if (s.includes("\uE000")) return s;
   ID_TOKEN.lastIndex = 0;
-  return s.replace(ID_TOKEN, (m) => {
+  const shield = (m: string) => {
     out.push(m);
     return `\uE000amund-id-${out.length - 1}\uE000`;
-  });
+  };
+  const shielded = s.replace(ID_TOKEN, shield);
+  return recordKey ? shielded.replace(AMAZON_ORDER, shield) : shielded;
 }
 
 function unshieldIds(s: string, ids: readonly string[]): string {
@@ -633,7 +650,7 @@ export function redactString(
   s: string,
   config: RedactionConfig,
   enabledOverride?: ReadonlySet<string>,
-  keepBareTenDigits = false,
+  recordKey = false,
 ): string {
   if (!config.enabled && config.extraCompiled.length === 0 && enabledOverride === undefined) {
     return s;
@@ -653,12 +670,16 @@ export function redactString(
       const replacement = `[REDACTED:${SHORT_KEYS[key]}]`;
       // Only the digit-run patterns are kept off identifiers (MHQ-1412).
       const protectedIds: string[] = [];
-      let text = ID_SHIELDED_PATTERNS.has(key) ? shieldIds(out, protectedIds) : out;
+      let text = ID_SHIELDED_PATTERNS.has(key) ? shieldIds(out, protectedIds, recordKey) : out;
       if (key === "credit_card") {
-        text = text.replace(re, (m) => (luhnValid(m) ? replacement : m));
+        text = text.replace(re, (m) =>
+          luhnValid(m) && (!recordKey || CARD_FORMAT.test(m.replace(/[^0-9]/g, "")))
+            ? replacement
+            : m,
+        );
       } else if (key === "aadhaar_in") {
         text = subAadhaar(text, re, replacement);
-      } else if (key === "phone_us" && keepBareTenDigits) {
+      } else if (key === "phone_us" && recordKey) {
         text = text.replace(re, (m) => (/^[0-9]{10}$/.test(m) ? m : replacement));
       } else if (key === "secret_assignment") {
         text = redactSecretContainers(text, replacement).replace(
@@ -756,11 +777,13 @@ export function redactValue(
 }
 
 /**
- * Redact a record key value, leaving a plain 10-digit number as it is.
+ * Redact a record key value, leaving order numbers as they are.
  *
- * Order numbers look exactly like US phone numbers, and replacing them turned different
- * orders into the same text. Everything else is still removed: phone numbers written with
- * `+`, spaces or punctuation, cards, SSNs, emails, secrets and the customer's own patterns.
+ * Order numbers can look like US phone numbers or pass the card check, and replacing them
+ * turned different orders into the same text. Kept: a plain 10-digit number, an Amazon order
+ * number, and a long number without the prefix and length of a real card. Everything else is
+ * still removed: phone numbers written with `+`, spaces or punctuation, cards, SSNs, emails,
+ * secrets and the customer's own patterns.
  */
 export function redactRecordKey(value: string, config: RedactionConfig): string {
   return redactString(value, config, undefined, true);
