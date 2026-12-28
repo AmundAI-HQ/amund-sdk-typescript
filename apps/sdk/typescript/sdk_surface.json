@@ -1,0 +1,410 @@
+{
+  "sdk": "@amundai/sdk",
+  "version": "0.13.10",
+  "symbols": {
+    "run": {
+      "signatures": [
+        {
+          "parameters": [
+            {
+              "name": "name",
+              "required": true
+            },
+            {
+              "name": "fn",
+              "required": true
+            }
+          ]
+        },
+        {
+          "parameters": [
+            {
+              "name": "options",
+              "required": true,
+              "optionKeys": [
+                {
+                  "name": "agentName",
+                  "required": false
+                },
+                {
+                  "name": "agentVersion",
+                  "required": false
+                },
+                {
+                  "name": "frameworkAgentName",
+                  "required": false
+                },
+                {
+                  "name": "harnessChannelsChanged",
+                  "required": false
+                },
+                {
+                  "name": "harnessChannelsIncomplete",
+                  "required": false
+                },
+                {
+                  "name": "harnessHash",
+                  "required": false
+                },
+                {
+                  "name": "harnessParentHash",
+                  "required": false
+                },
+                {
+                  "name": "harnessRunRole",
+                  "required": false
+                },
+                {
+                  "name": "harnessVersion",
+                  "required": false
+                },
+                {
+                  "name": "incomingTraceparent",
+                  "required": false
+                },
+                {
+                  "name": "name",
+                  "required": false
+                },
+                {
+                  "name": "processId",
+                  "required": false
+                },
+                {
+                  "name": "recordKeys",
+                  "required": false
+                },
+                {
+                  "name": "release",
+                  "required": false
+                },
+                {
+                  "name": "source",
+                  "required": false
+                },
+                {
+                  "name": "threadId",
+                  "required": false
+                },
+                {
+                  "name": "userId",
+                  "required": false
+                },
+                {
+                  "name": "userMetadata",
+                  "required": false
+                }
+              ]
+            },
+            {
+              "name": "fn",
+              "required": true
+            }
+          ]
+        }
+      ]
+    },
+    "runTraced": {
+      "signatures": [
+        {
+          "parameters": [
+            {
+              "name": "options",
+              "required": true,
+              "optionKeys": [
+                {
+                  "name": "agentName",
+                  "required": false
+                },
+                {
+                  "name": "agentVersion",
+                  "required": false
+                },
+                {
+                  "name": "frameworkAgentName",
+                  "required": false
+                },
+                {
+                  "name": "harnessChannelsChanged",
+                  "required": false
+                },
+                {
+                  "name": "harnessChannelsIncomplete",
+                  "required": false
+                },
+                {
+                  "name": "harnessHash",
+                  "required": false
+                },
+                {
+                  "name": "harnessParentHash",
+                  "required": false
+                },
+                {
+                  "name": "harnessRunRole",
+                  "required": false
+                },
+                {
+                  "name": "harnessVersion",
+                  "required": false
+                },
+                {
+                  "name": "incomingTraceparent",
+                  "required": false
+                },
+                {
+                  "name": "name",
+                  "required": false
+                },
+                {
+                  "name": "processId",
+                  "required": false
+                },
+                {
+                  "name": "recordKeys",
+                  "required": false
+                },
+                {
+                  "name": "release",
+                  "required": false
+                },
+                {
+                  "name": "source",
+                  "required": false
+                },
+                {
+                  "name": "threadId",
+                  "required": false
+                },
+                {
+                  "name": "userId",
+                  "required": false
+                },
+                {
+                  "name": "userMetadata",
+                  "required": false
+                }
+              ]
+            },
+            {
+              "name": "fn",
+              "required": true
+            }
+          ]
+        }
+      ]
+    },
+    "linkRecord": {
+      "signatures": [
+        {
+          "parameters": [
+            {
+              "name": "keyType",
+              "required": true
+            },
+            {
+              "name": "keyValue",
+              "required": true
+            }
+          ]
+        }
+      ]
+    },
+    "setOutcome": {
+      "signatures": [
+        {
+          "parameters": [
+            {
+              "name": "success",
+              "required": true
+            },
+            {
+              "name": "outcome",
+              "required": false
+            }
+          ]
+        }
+      ]
+    },
+    "RunHandle.setOutcome": {
+      "signatures": [
+        {
+          "parameters": [
+            {
+              "name": "success",
+              "required": true
+            },
+            {
+              "name": "outcome",
+              "required": false
+            }
+          ]
+        }
+      ]
+    },
+    "recordOutcomeByKey": {
+      "signatures": [
+        {
+          "parameters": [
+            {
+              "name": "event",
+              "required": true,
+              "optionKeys": [
+                {
+                  "name": "eventId",
+                  "required": false
+                },
+                {
+                  "name": "event_id",
+                  "required": false
+                },
+                {
+                  "name": "keyType",
+                  "required": false
+                },
+                {
+                  "name": "keyValue",
+                  "required": false
+                },
+                {
+                  "name": "key_type",
+                  "required": false
+                },
+                {
+                  "name": "key_value",
+                  "required": false
+                },
+                {
+                  "name": "occurredAt",
+                  "required": false
+                },
+                {
+                  "name": "occurred_at",
+                  "required": false
+                },
+                {
+                  "name": "outcome",
+                  "required": false
+                },
+                {
+                  "name": "source",
+                  "required": false
+                },
+                {
+                  "name": "state",
+                  "required": false
+                },
+                {
+                  "name": "success",
+                  "required": false
+                }
+              ]
+            },
+            {
+              "name": "options",
+              "required": false,
+              "optionKeys": [
+                {
+                  "name": "apiKey",
+                  "required": false
+                },
+                {
+                  "name": "dryRun",
+                  "required": false
+                },
+                {
+                  "name": "endpoint",
+                  "required": false
+                },
+                {
+                  "name": "timeoutMs",
+                  "required": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "parameters": [
+            {
+              "name": "events",
+              "required": true,
+              "optionKeys": [
+                {
+                  "name": "eventId",
+                  "required": false
+                },
+                {
+                  "name": "event_id",
+                  "required": false
+                },
+                {
+                  "name": "keyType",
+                  "required": false
+                },
+                {
+                  "name": "keyValue",
+                  "required": false
+                },
+                {
+                  "name": "key_type",
+                  "required": false
+                },
+                {
+                  "name": "key_value",
+                  "required": false
+                },
+                {
+                  "name": "occurredAt",
+                  "required": false
+                },
+                {
+                  "name": "occurred_at",
+                  "required": false
+                },
+                {
+                  "name": "outcome",
+                  "required": false
+                },
+                {
+                  "name": "source",
+                  "required": false
+                },
+                {
+                  "name": "state",
+                  "required": false
+                },
+                {
+                  "name": "success",
+                  "required": false
+                }
+              ]
+            },
+            {
+              "name": "options",
+              "required": false,
+              "optionKeys": [
+                {
+                  "name": "apiKey",
+                  "required": false
+                },
+                {
+                  "name": "dryRun",
+                  "required": false
+                },
+                {
+                  "name": "endpoint",
+                  "required": false
+                },
+                {
+                  "name": "timeoutMs",
+                  "required": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
