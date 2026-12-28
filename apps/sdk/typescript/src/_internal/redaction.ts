@@ -811,6 +811,33 @@ export function idRedactionConfig(config: RedactionConfig): RedactionConfig {
  * then, because parsing rounds integers above 2^53.
  */
 export function redactJsonText(value: string, config: RedactionConfig): string {
+  const out = redactMaybeJson(value, config);
+  if (out === value || !/^[[{]/.test(value) || isJson(out) || !isJson(value)) return out;
+  // A match took part of an escape: in `\na@b.com` the email pattern takes the "n".
+  // Redact those strings unescaped, then the whole text again, so nothing is missed.
+  let again = redactMaybeJson(redactEscaped(value, config), config);
+  if (!isJson(again)) again = quoteMarkers(again.replace(BROKEN_ESCAPE, "$1"));
+  return isJson(again) ? again : out;
+}
+
+const ESCAPED_STRING = /"[^"\\]*(?:\\.[^"\\]*)*"/g;
+/** The start of an escape whose end a marker replaced, after any whole `\\` pairs. */
+const BROKEN_ESCAPE = /(?<!\\)((?:\\\\)*)\\(?:u[0-9a-fA-F]{0,3})?(?=\[REDACTED:)/g;
+
+/**
+ * Redact each JSON string that has an escape such as `\n`, without its escapes. Not one with
+ * only `\u00e9` escapes, as in the Python SDK.
+ */
+function redactEscaped(text: string, config: RedactionConfig): string {
+  return text.replace(ESCAPED_STRING, (quoted) => {
+    if (!/\\[^u]/.test(quoted)) return quoted;
+    const plain = JSON.parse(quoted) as string;
+    const redacted = redactString(plain, config);
+    return redacted === plain ? quoted : JSON.stringify(redacted);
+  });
+}
+
+function redactMaybeJson(value: string, config: RedactionConfig): string {
   if (!/^[[{]/.test(value)) return redactString(value, config);
   if (SECRET_CONTAINER_RE.test(value)) {
     try {
