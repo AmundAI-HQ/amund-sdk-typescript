@@ -375,6 +375,8 @@ const RECORD_KEY_ATTR_PREFIX = "amund.record_key.";
 
 /** Redact one span attribute. Record keys keep a plain 10-digit number. */
 function redactAttr(key: string, value: unknown, config: RedactionConfig): unknown {
+  // A fixed word the API checks. A rewritten one is refused, and the whole export with it.
+  if (key === "amund.success_source") return value;
   if (!key.startsWith(RECORD_KEY_ATTR_PREFIX) || typeof value !== "string") {
     return redactAttrValue(value, config);
   }

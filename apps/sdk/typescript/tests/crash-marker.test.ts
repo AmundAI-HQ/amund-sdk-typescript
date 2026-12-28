@@ -9,7 +9,8 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildRedactionConfig } from "../src/_internal/redaction";
-import { getEngine } from "../src/_internal/otel-provider";
+import { getEngine, RedactingSpanExporter } from "../src/_internal/otel-provider";
+import { markCrashed } from "../src/_internal/tracing";
 import * as amund from "../src/index";
 import {
   wrapClaudeAgentQuery,
@@ -220,5 +221,32 @@ describe("framework wrappers", () => {
     }) as { textStream: AsyncIterable<string> };
     await drain(result.textStream).catch(() => {});
     expect(await sent()).toEqual(CRASH);
+  });
+});
+
+describe("the marker", () => {
+  // @spec: OVE-31
+  it("gives way to a failure the developer declares after the crash", async () => {
+    const declare: ((run: amund.RunHandle) => void)[] = [
+      (run) => run.setOutcome(false, "declined"),
+      (run) => run.setError("declined"),
+      () => amund.setOutcome(false, "declined"),
+    ];
+    for (const declareFailure of declare) {
+      amund.run({ agentName: "a" }, (run) => {
+        markCrashed(run._state);
+        declareFailure(run);
+      });
+      expect(await sent()).toEqual(DECLARED_FAILURE);
+    }
+  });
+
+  // @spec: OVE-31
+  it("is never rewritten by a customer redaction pattern", () => {
+    const span = { name: "s", attributes: { "amund.success_source": "exception" } };
+    const inner = { export: () => undefined, shutdown: () => Promise.resolve() };
+    const config = buildRedactionConfig({ extraPatterns: ["\\b[a-z0-9]{8,}\\b"] });
+    new RedactingSpanExporter(inner as never, config).export([span] as never, () => undefined);
+    expect(span.attributes["amund.success_source"]).toBe("exception");
   });
 });

@@ -765,11 +765,13 @@ function buildRunHandle(state: TraceState): RunHandle {
     },
     setOutcome(success, outcome) {
       state.success = success;
+      state.crashed = false;
       if (outcome !== undefined) state.outcome = outcome;
     },
     setError(message) {
       state.errorMessage = message;
       state.success = false;
+      state.crashed = false;
     },
     _state: state,
   };
@@ -1307,6 +1309,7 @@ export function setOutcome(success: boolean, outcome?: string): void {
   const state = getActiveTraceState();
   if (state === null) return;
   state.success = success;
+  state.crashed = false;
   if (outcome !== undefined) state.outcome = outcome;
 }
 
