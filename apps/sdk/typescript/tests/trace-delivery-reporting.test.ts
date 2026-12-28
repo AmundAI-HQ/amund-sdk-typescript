@@ -9,6 +9,7 @@ import { Socket, type AddressInfo } from "node:net";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { drainCounters } from "../src/_internal/diagnostics";
 import { connectLimitAgentFactory, OtelEngine } from "../src/_internal/otel-provider";
 import * as amund from "../src/index";
 
@@ -147,14 +148,20 @@ describe("trace delivery reporting", () => {
 
   describe("with short limits", () => {
     const drops: string[] = [];
+    const unconfirmed: string[] = [];
     let settled: Promise<void>;
 
-    function engineWith(timeoutMillis: number, answerTimeoutMillis: number): OtelEngine {
+    function engineWith(
+      timeoutMillis: number,
+      answerTimeoutMillis: number,
+      port = (server.address() as AddressInfo).port,
+    ): OtelEngine {
       drops.length = 0;
+      unconfirmed.length = 0;
       const engine = new OtelEngine();
       settled = new Promise((resolve) => {
         engine.configure({
-          endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/otlp/v1/traces`,
+          endpoint: `http://127.0.0.1:${port}/api/v1/otlp/v1/traces`,
           apiKey: "mhq_test_key", // pragma: allowlist secret
           sampleRate: 1,
           scheduleDelayMillis: 60_000,
@@ -171,6 +178,10 @@ describe("trace delivery reporting", () => {
               drops.push(error);
               resolve();
             },
+            recordDeliveryUnconfirmed: (_count, error) => {
+              unconfirmed.push(error);
+              resolve();
+            },
           },
         });
       });
@@ -178,15 +189,28 @@ describe("trace delivery reporting", () => {
       return engine;
     }
 
-    it("does not report a missing answer as unreachable", async () => {
+    it("reports a missing answer as unconfirmed, not dropped", async () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      drainCounters();
       delayMs = 1_000;
       await engineWith(200, 400).flush();
-      expect(drops).toEqual(["timed out (may have been received)"]);
+      expect(drops).toEqual([]);
+      expect(unconfirmed).toEqual(["timed out (may have been received)"]);
       const text = warn.mock.calls.flat().join("\n");
       warn.mockRestore();
       expect(text).toContain("may have been received");
-      expect(text).not.toContain("unreachable");
+      expect(text).not.toMatch(/unreachable|dropped/);
+      expect(drainCounters()).toEqual([{ reason: "unconfirmed", category: "span", quantity: 1 }]);
+    });
+
+    it("still counts a refused connection as dropped", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { port } = server.address() as AddressInfo;
+      await new Promise((resolve) => server.close(resolve));
+      await engineWith(200, 400, port).flush();
+      warn.mockRestore();
+      expect(drops).toHaveLength(1);
+      expect(unconfirmed).toEqual([]);
     });
 
     it("waits for a slow answer at exit", async () => {
@@ -207,7 +231,8 @@ describe("trace delivery reporting", () => {
       await settled;
       warn.mockRestore();
       expect(Date.now() - started).toBeLessThan(5_000);
-      expect(drops).toHaveLength(1);
+      expect(drops).toEqual([]);
+      expect(unconfirmed).toHaveLength(1);
     });
   });
 

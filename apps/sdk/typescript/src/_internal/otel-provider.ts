@@ -103,6 +103,7 @@ import {
   REASON_QUOTA_REJECTED,
   REASON_RETRY_EXHAUSTED,
   REASON_SEND_FAILED,
+  REASON_UNCONFIRMED,
 } from "./diagnostics";
 import type { TracerProvider } from "@opentelemetry/api";
 import type { Instrumentation } from "@opentelemetry/instrumentation";
@@ -466,7 +467,7 @@ function dropReasonForExportError(error: unknown): string {
 /** The counters behind `deliveryStats()` and `flush()`; `BatchTransport` holds them. */
 type DeliveryRecorder = Pick<
   BatchTransport,
-  "recordTraceInFlight" | "recordDeliverySent" | "recordDeliveryDrop"
+  "recordTraceInFlight" | "recordDeliverySent" | "recordDeliveryDrop" | "recordDeliveryUnconfirmed"
 >;
 
 /**
@@ -623,6 +624,15 @@ export class DropReportingExporter implements SpanExporter {
             });
             return;
           }
+          if (isAnswerTimeout(result.error)) {
+            this.delivery?.recordDeliveryUnconfirmed(
+              spans.length,
+              describeExportError(result.error),
+            );
+            recordDrop(REASON_UNCONFIRMED, "span", spans.length);
+            resultCallback(result);
+            return;
+          }
           const refused = this.answer.status === 429;
           this.delivery?.recordDeliveryDrop(
             spans.length,
@@ -639,7 +649,6 @@ export class DropReportingExporter implements SpanExporter {
             status: (result.error as { code?: unknown } | undefined)?.code as number | undefined,
             host: this.host,
             unreachable: isNetworkError(result.error),
-            timedOut: isAnswerTimeout(result.error),
           });
         } else {
           this.delivery?.recordDeliverySent(spans.length);

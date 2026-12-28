@@ -49,6 +49,8 @@ import { redactSecretAssignments } from "./redaction";
 export interface DeliveryStats {
   spansSent: number;
   spansDropped: number;
+  /** Sent, but not answered in time, so they may have been saved. Not in `spansDropped`. */
+  spansUnconfirmed: number;
   inFlight: number;
   queued: number;
   lastExportError: string | null;
@@ -372,6 +374,7 @@ export class BatchTransport {
   // amund-agile#615: local delivery counters.
   private spansSent = 0;
   private spansDropped = 0;
+  private spansUnconfirmed = 0;
   private inFlightCount = 0;
   /** Spans the OTLP trace exporter is sending; `flush()` below waits only for this queue. */
   private traceSpansInFlight = 0;
@@ -409,11 +412,11 @@ export class BatchTransport {
 
   /**
    * Flush this queue, then the OTLP trace pipeline, within one deadline.
-   * `true` iff nothing was dropped or still being sent at the end.
+   * `true` iff nothing was dropped, unconfirmed or still being sent at the end.
    */
   async flushWithTraces(flushTraces: () => Promise<void>, timeoutMs?: number): Promise<boolean> {
     const deadline = Date.now() + Math.max(0, timeoutMs ?? this.flushTimeoutMs);
-    const dropsBefore = this.spansDropped;
+    const undeliveredBefore = this.spansDropped + this.spansUnconfirmed;
     const ok = await this.flush(timeoutMs);
     try {
       await withDeadline(flushTraces(), deadline);
@@ -422,7 +425,11 @@ export class BatchTransport {
     }
     // OTel's forceFlush() does not wait for a batch its own timer already started.
     while (this.traceSpansInFlight > 0 && Date.now() < deadline) await sleepUntil(10, deadline);
-    return ok && this.traceSpansInFlight === 0 && this.spansDropped === dropsBefore;
+    return (
+      ok &&
+      this.traceSpansInFlight === 0 &&
+      this.spansDropped + this.spansUnconfirmed === undeliveredBefore
+    );
   }
 
   recordDeliverySent(count: number): void {
@@ -437,11 +444,19 @@ export class BatchTransport {
     this.lastExportErrorAt = Date.now() / 1000;
   }
 
+  /** Called by the OTLP trace exporter only: `fetch` cannot tell a slow answer from no connection. */
+  recordDeliveryUnconfirmed(count: number, error: string): void {
+    this.spansUnconfirmed += count;
+    this.lastExportError = error;
+    this.lastExportErrorAt = Date.now() / 1000;
+  }
+
   /** Snapshot of local delivery counters and last export error (amund-agile#615). */
   deliveryStats(): DeliveryStats {
     return {
       spansSent: this.spansSent,
       spansDropped: this.spansDropped,
+      spansUnconfirmed: this.spansUnconfirmed,
       inFlight: this.inFlightCount + this.traceSpansInFlight,
       queued: this.queue.length,
       lastExportError: this.lastExportError,

@@ -13,6 +13,7 @@ describe("amund-agile#615 — deliveryStats() and delivery-reporting flush()", (
     expect(amund.deliveryStats()).toEqual({
       spansSent: 0,
       spansDropped: 0,
+      spansUnconfirmed: 0,
       inFlight: 0,
       queued: 0,
       lastExportError: null,
