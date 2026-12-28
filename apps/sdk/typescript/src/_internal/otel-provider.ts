@@ -1138,6 +1138,8 @@ function spanDictToOtelAttributes(
     const success = traceDict.success;
     if (success !== undefined && success !== null)
       attrs["amund.outcome.success"] = Boolean(success);
+    if (typeof traceDict.success_source === "string")
+      attrs["amund.success_source"] = traceDict.success_source;
     const outcome = traceDict.outcome;
     if (outcome !== undefined && outcome !== null) attrs["amund.outcome.label"] = String(outcome);
     const framework = resourceDict["amund.framework"];

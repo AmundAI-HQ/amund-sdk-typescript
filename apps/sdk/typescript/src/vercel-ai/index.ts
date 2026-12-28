@@ -53,6 +53,7 @@
 import {
   getActiveTraceState,
   holdTraceOpen,
+  markCrashed,
   runAsync as _runAsync,
   startDetachedSpan,
 } from "../_internal/tracing";
@@ -364,7 +365,7 @@ function wrapStreamText(
       }
       const streamError = await attachStreamingFinalize(result, handle);
       if (streamError !== undefined) {
-        runHandle.setOutcome(false);
+        markCrashed(runHandle._state);
         throw streamError;
       }
       return null;
