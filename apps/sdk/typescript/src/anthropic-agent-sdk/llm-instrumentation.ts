@@ -22,7 +22,9 @@ import { extractAnthropicSegments } from "../anthropic";
 import { emitLlmSpan } from "../_agent-sdk-common/span-emitter";
 import { captureInputMessages, extractAnthropicOutputText } from "../_internal/llm-io";
 import { calculateCost } from "../_internal/pricing";
+import type { SpanData } from "../_internal/spans";
 import type { SpanHandle } from "../_internal/tracing";
+import { ResultUsageReconciler } from "./result-usage";
 
 import type {
   AnthropicMessageCreateParams,
@@ -127,20 +129,20 @@ function readCachedInputTokens(usage: UsageBlock | undefined): number | undefine
 }
 
 /**
- * Compute and set `handle.span.cost_usd` from the pricing table when the
+ * Compute and set `span.cost_usd` from the pricing table when the
  * model + token counts are known and no cost has already been set.
  * Mirrors the Python adapter's `calculate_cost(...)` call after usage
  * extraction.
  */
 function applyCost(
-  handle: SpanHandle,
+  span: SpanData,
   model: string,
   inputTokens: number | undefined,
   outputTokens: number | undefined,
   cacheWriteTokens: number | undefined,
   cachedInputTokens: number | undefined,
 ): void {
-  if (handle.span.cost_usd !== undefined) return;
+  if (span.cost_usd !== undefined) return;
   if (inputTokens === undefined && outputTokens === undefined) return;
   const cost = calculateCost({
     inputTokens: inputTokens ?? 0,
@@ -149,7 +151,7 @@ function applyCost(
     cachedInputTokens: cachedInputTokens ?? 0,
     cacheWriteTokens: cacheWriteTokens ?? 0,
   });
-  if (cost !== undefined) handle.span.cost_usd = cost;
+  if (cost !== undefined) span.cost_usd = cost;
 }
 
 /**
@@ -181,6 +183,8 @@ function safe(fn: () => void): void {
  *   - Token usage is read from `event.message.usage` on `message_stop` —
  *     the start-event usage is only partial. `input_tokens` sums
  *     `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`.
+ *   - A `result` message corrects the tokens and cost of the spans before it
+ *     (see `result-usage.ts`).
  *   - If `requestParams` is provided, `context_segments` is populated via
  *     `extractAnthropicSegments(requestParams, response)`.
  *   - Orphan `message_stop` events (with no preceding start) are tolerated:
@@ -210,10 +214,60 @@ export async function* instrumentLlmCalls(
     content: Array<{ type: string; [k: string]: unknown }>;
   }
   let pending: PendingAssistant | null = null;
+  /** Spans already emitted, by `message.id`, until a result covers them. */
+  const emitted = new Map<string, { span: SpanData; content: PendingAssistant["content"] }>();
+  const reconciler = new ResultUsageReconciler(fallbackModel);
+
+  const fillSpan = (
+    span: SpanData,
+    last: SDKMessageLike,
+    content: PendingAssistant["content"],
+  ): void => {
+    const message = last.message;
+    // The last chunk's usage is the latest known. Its output_tokens is still a partial
+    // count, which the `result` message corrects.
+    const usage = message?.usage;
+    const inputTokens = readInputTokens(usage);
+    const outputTokens = readOutputTokens(usage);
+    const cacheWriteTokens = readCacheWriteTokens(usage);
+    const cachedInputTokens = readCachedInputTokens(usage);
+    if (inputTokens !== undefined) span.input_tokens = inputTokens;
+    if (outputTokens !== undefined) span.output_tokens = outputTokens;
+    if (cacheWriteTokens !== undefined) span.cache_write_tokens = cacheWriteTokens;
+    if (cachedInputTokens !== undefined) span.cached_input_tokens = cachedInputTokens;
+    if (inputTokens !== undefined && outputTokens !== undefined) {
+      span.total_tokens = inputTokens + outputTokens;
+    }
+    span.cost_usd = undefined;
+    applyCost(
+      span,
+      span.model ?? "",
+      inputTokens,
+      outputTokens,
+      cacheWriteTokens,
+      cachedInputTokens,
+    );
+    if (inputData !== undefined) span.input_data = inputData;
+    const outputText = extractAnthropicOutputText(content);
+    if (outputText !== undefined) span.output_data = { content: outputText };
+    if (requestParams !== undefined) {
+      try {
+        const segments = extractAnthropicSegments(requestParams, {
+          ...(message ?? {}),
+          content,
+        } as AnthropicMessageResponse);
+        if (Array.isArray(segments) && segments.length > 0) {
+          span.context_segments = segments;
+        }
+      } catch {
+        // segment extraction failed; leave context_segments unset
+      }
+    }
+  };
 
   const flushPending = (): void => {
     if (pending === null) return;
-    const { last, content } = pending;
+    const { id, last, content } = pending;
     pending = null;
     const message = last.message;
     const reportedModel =
@@ -222,38 +276,10 @@ export async function* instrumentLlmCalls(
     if (!model) return;
     const handle = emitLlmSpan({ adapter: "anthropic-agent-sdk", model });
     if (!handle) return;
-    // The last chunk's usage is authoritative (identical on every chunk
-    // today; if output_tokens ever grows across chunks, the last is final).
-    const usage = message?.usage;
-    const inputTokens = readInputTokens(usage);
-    const outputTokens = readOutputTokens(usage);
-    const cacheWriteTokens = readCacheWriteTokens(usage);
-    const cachedInputTokens = readCachedInputTokens(usage);
-    if (inputTokens !== undefined) handle.span.input_tokens = inputTokens;
-    if (outputTokens !== undefined) handle.span.output_tokens = outputTokens;
-    if (cacheWriteTokens !== undefined) handle.span.cache_write_tokens = cacheWriteTokens;
-    if (cachedInputTokens !== undefined) handle.span.cached_input_tokens = cachedInputTokens;
-    if (inputTokens !== undefined && outputTokens !== undefined) {
-      handle.span.total_tokens = inputTokens + outputTokens;
-    }
-    applyCost(handle, model, inputTokens, outputTokens, cacheWriteTokens, cachedInputTokens);
-    if (inputData !== undefined) handle.span.input_data = inputData;
-    const outputText = extractAnthropicOutputText(content);
-    if (outputText !== undefined) handle.span.output_data = { content: outputText };
-    if (requestParams !== undefined) {
-      try {
-        const segments = extractAnthropicSegments(requestParams, {
-          ...(message ?? {}),
-          content,
-        } as AnthropicMessageResponse);
-        if (Array.isArray(segments) && segments.length > 0) {
-          handle.span.context_segments = segments;
-        }
-      } catch {
-        // segment extraction failed; leave context_segments unset
-      }
-    }
+    fillSpan(handle.span, last, content);
     handle.end();
+    reconciler.record(handle.span, typeof last.parent_tool_use_id === "string");
+    if (id !== undefined) emitted.set(id, { span: handle.span, content });
   };
 
   try {
@@ -285,11 +311,16 @@ export async function* instrumentLlmCalls(
             return;
           }
           flushPending();
-          pending = {
-            id,
-            last: event,
-            content: Array.isArray(event.message?.content) ? [...event.message.content] : [],
-          };
+          const content = Array.isArray(event.message?.content) ? event.message.content : [];
+          // Another message (a subagent's, a stream event) can arrive between two
+          // blocks of one response: add to its span instead of counting it twice.
+          const earlier = id !== undefined ? emitted.get(id) : undefined;
+          if (earlier) {
+            earlier.content.push(...content);
+            fillSpan(earlier.span, event, earlier.content);
+            return;
+          }
+          pending = { id, last: event, content: [...content] };
         });
       } else if (eventType === "message_start") {
         safe(flushPending);
@@ -341,7 +372,7 @@ export async function* instrumentLlmCalls(
             }
             if (handle.span.model) {
               applyCost(
-                handle,
+                handle.span,
                 handle.span.model,
                 inputTokens,
                 outputTokens,
@@ -363,6 +394,7 @@ export async function* instrumentLlmCalls(
               }
             }
             handle.end();
+            reconciler.record(handle.span, typeof event.parent_tool_use_id === "string");
           });
         }
         // Orphan message_stop: ignore silently.
@@ -370,6 +402,11 @@ export async function* instrumentLlmCalls(
         // Any non-assistant event (user/tool_result, result, system) ends
         // the current assistant response.
         safe(flushPending);
+        if (eventType === "result") {
+          safe(() => {
+            if (reconciler.applyResult(event)) emitted.clear();
+          });
+        }
       }
 
       yield event;

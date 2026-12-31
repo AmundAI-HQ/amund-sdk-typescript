@@ -27,15 +27,26 @@ import {
   adoptFrameworkRoot,
   adoptThreadId,
   clearInterruption,
-  createAsyncLocalStorage,
   getActiveTraceState,
+  holdTraceOpen,
   noteInterruption,
   runAsync as _runAsync,
   type TraceState,
 } from "../_internal/tracing";
 import { report } from "../_internal/diagnostics";
 import { isLegacyIdentity } from "../_internal/agent-name";
+import { nowIso } from "../_internal/spans";
 import { emitAgentSpan } from "../_agent-sdk-common/span-emitter";
+import {
+  getRunScope,
+  modelResponsesOf,
+  recordRunUsage,
+  type RunScope,
+  setAgentsModule,
+  stringifyModel,
+  warnUnreadableFailure,
+  withRunScope,
+} from "./run-usage";
 
 import type { AgentLike, OpenAIAgentsModuleLike, RunResultLike, RunnerLike } from "./types";
 
@@ -148,6 +159,7 @@ export const instrumentOpenAIAgents: (
     const opts = (runnerOrOptions as InstrumentOpenAIAgentsOptions | undefined) ?? {};
     const mod = await loadOpenAIAgentsModule(opts.openaiAgentsModule);
     if (!mod) return false;
+    setAgentsModule(mod);
     const installed = (mod as InstalledModule)[INSTALL_SENTINEL] === true;
     if (installed) return true;
 
@@ -256,12 +268,6 @@ function findRunnerPrototypeCarrier(mod: unknown): { prototype: { run: unknown }
 /*  Internals — wrapper that opens the outer `agent` span                    */
 /* ------------------------------------------------------------------------ */
 
-function stringifyModel(m: AgentLike["model"]): string | undefined {
-  if (typeof m === "string" && m.length > 0) return m;
-  if (m && typeof m === "object" && typeof m.id === "string" && m.id.length > 0) return m.id;
-  return undefined;
-}
-
 /**
  * Find the conversation identity for one `run()` call, or undefined. (MHQ-1029)
  *
@@ -301,19 +307,6 @@ function resolveThreadId(callOptions: Record<string, unknown> | undefined): unkn
   return undefined;
 }
 
-/**
- * The trace whose runner call the current code runs inside. `agent.asTool()` starts a
- * runner of its own, which the module patch also wraps. Its approvals reach the caller
- * through the outer result, and the outer state is what gets resumed, so only the
- * outermost call in a trace is read for interruptions.
- */
-let insideRunner: ReturnType<typeof createAsyncLocalStorage<TraceState>> | undefined;
-
-function runnerScope(): ReturnType<typeof createAsyncLocalStorage<TraceState>> {
-  if (insideRunner === undefined) insideRunner = createAsyncLocalStorage<TraceState>();
-  return insideRunner;
-}
-
 /** A resumed run passes the interrupted run's `RunState` as its input. */
 function isRunState(input: unknown): input is object {
   return typeof input === "object" && input !== null && "_currentStep" in input;
@@ -338,6 +331,50 @@ function watchInterruptions(state: TraceState, result: RunResultLike): void {
   if (typeof completed?.then === "function") completed.then(read, () => {});
   else read();
 }
+
+/**
+ * Record the run's model usage from its result. A streamed run has it once the stream ends,
+ * so its trace is held open until then. Never throws, never leaves a rejection.
+ */
+function watchUsage(scope: RunScope, result: RunResultLike): void {
+  const read = absorbErrorsSync(
+    (): void => recordRunUsage(scope, result?.state, result?.rawResponses),
+    { fingerprint: "amund.adapters.openai-agents.run-usage" },
+  );
+  try {
+    const completed = result?.completed as PromiseLike<unknown> | undefined;
+    if (typeof completed?.then !== "function") {
+      read();
+      return;
+    }
+    const release = holdTraceOpen();
+    let finished = false;
+    const finish = (): void => {
+      if (finished) return;
+      finished = true;
+      read();
+      release?.();
+    };
+    completed.then(finish, finish);
+    // `completed` never settles when the caller stops reading early; the loop always does.
+    const loop = (
+      result as { _getStreamLoopPromise?: () => PromiseLike<unknown> | undefined }
+    )._getStreamLoopPromise?.();
+    loop?.then(finish, finish);
+  } catch (err) {
+    report(err, { fingerprint: "amund.adapters.openai-agents.run-usage" });
+  }
+}
+
+/** The SDK's own errors carry the run state; an API error does not. */
+const recordFailedRun: (scope: RunScope, err: unknown) => void = absorbErrorsSync(
+  (scope: RunScope, err: unknown): void => {
+    const runState = (err as { state?: unknown } | undefined)?.state;
+    if (modelResponsesOf(runState)) recordRunUsage(scope, runState, undefined);
+    else warnUnreadableFailure(scope);
+  },
+  { fingerprint: "amund.adapters.openai-agents.failed-run-usage" },
+) as (scope: RunScope, err: unknown) => void;
 
 function buildPatchedRun(
   original: (
@@ -371,6 +408,7 @@ function buildPatchedRun(
         : undefined;
     const agentName = frameworkAgentName ?? options.defaultAgentName ?? "openai-agent";
     const model = stringifyModel(agent?.model);
+    if (callOptions?.stream === true) void loadOpenAIAgentsModule().then(setAgentsModule);
 
     const runWithSpan = async (): Promise<RunResultLike> => {
       adoptThreadId(resolveThreadId(callOptions));
@@ -386,13 +424,24 @@ function buildPatchedRun(
           })
         : null;
       const state = getActiveTraceState();
-      const scope = runnerScope();
-      const outermost = state !== null && scope?.getStore() !== state;
+      // `agent.asTool()` starts a runner of its own, which the module patch also wraps. Its
+      // approvals reach the caller through the outer result, and the outer state is what
+      // gets resumed, so only the outermost call in a trace is read for interruptions.
+      const outermost = state !== null && getRunScope()?.trace !== state;
+      const scope: RunScope = {
+        trace: state,
+        llmSpans: [],
+        agent,
+        runner: this,
+        parentSpanId: state?.spanStack[state.spanStack.length - 1]?.span_id,
+        startedAt: nowIso(),
+        startMs: Date.now(),
+        priorResponses: isRunState(input) ? (modelResponsesOf(input)?.length ?? 0) : 0,
+        priorSpans: state?.completedSpans.length ?? 0,
+      };
       if (outermost && isRunState(input)) clearInterruption(state, input);
       try {
-        const result = await (scope && state
-          ? scope.run(state, () => boundOriginal(agent, input, callOptions))
-          : boundOriginal(agent, input, callOptions));
+        const result = await withRunScope(scope, () => boundOriginal(agent, input, callOptions));
         try {
           options.onRunResult?.(result, model);
         } catch {
@@ -403,9 +452,11 @@ function buildPatchedRun(
         } catch {
           /* telemetry must never throw at the caller */
         }
+        watchUsage(scope, result);
         handle?.end();
         return result;
       } catch (err) {
+        recordFailedRun(scope, err);
         handle?.end(err);
         throw err;
       }
