@@ -12,6 +12,8 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+## [0.13.12] — 2026-12-31
+
 ### Fixed
 
 - **Order numbers in record keys are no longer mistaken for phone or card numbers.** Redaction took most 10-digit numbers
