@@ -46,6 +46,7 @@ import {
 } from "../_internal/tracing";
 import { isLegacyIdentity } from "../_internal/agent-name";
 import { report } from "../_internal/diagnostics";
+import { noteLlmSpan, noteResponseId } from "./run-usage";
 
 const ADAPTER = "openai-agents" as const;
 
@@ -246,6 +247,7 @@ export class AmundTraceProcessor {
       const d = span.spanData;
       if (d?.type === "response" && typeof d.response_id === "string" && d.response_id.length > 0) {
         this.closedResponseSpans.set(d.response_id, handle);
+        noteResponseId(handle.span, d.response_id);
       }
       if (d?.type === "guardrail" && d.passed === false) {
         safeEnd(handle, new Error(`guardrail failed: ${d.reason ?? "no reason"}`));
@@ -317,7 +319,9 @@ export class AmundTraceProcessor {
         // Model + usage are typically only known at end; populate from
         // openSpanFor for what we have now, fill the rest in populateSpanFromData.
         const model = typeof d.model === "string" && d.model.length > 0 ? d.model : "unknown";
-        return emitLlmSpan({ adapter: ADAPTER, model });
+        const handle = emitLlmSpan({ adapter: ADAPTER, model });
+        if (handle) noteLlmSpan(handle.span);
+        return handle;
       }
 
       case "function": {

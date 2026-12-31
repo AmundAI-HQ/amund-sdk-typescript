@@ -178,7 +178,7 @@ describe("OpenAI Agents interruptions", () => {
   });
 
   // @spec: EVAL-SETTLE-09
-  it("handles a streamed run, inside an open trace and after its own trace closed", async () => {
+  it("handles a streamed run, inside an open trace and in its own trace", async () => {
     await amund.runTraced({ agentName: "app" }, async () => {
       const r = await wrapped().run(agentWith(call("refund")), "refund me", { stream: true });
       await r.completed;
@@ -189,10 +189,8 @@ describe("OpenAI Agents interruptions", () => {
     engine.recorder!.clear();
     const own = await wrapped().run(agentWith(call("refund")), "refund me", { stream: true });
     await own.completed;
-    expect(await states()).toEqual([
-      ["refunds", undefined],
-      ["amund.run.ended_open", "ended_open"],
-    ]);
+    // Its own trace stays open until the stream ends, so the root carries the state.
+    expect(await states()).toEqual([["refunds", "ended_open"]]);
   });
 
   // @spec: EVAL-SETTLE-09

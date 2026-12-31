@@ -12,6 +12,18 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Claude Agent SDK runs show the real output tokens and cost.** The add-on read usage from assistant messages, which
+  carry a partial output count, so a run of 1,000 input and 500 output tokens showed 1 output token and almost no cost.
+  Tokens and cost now match the query's `result` message, per model, including subagents and cache. Model calls that
+  Claude counts but does not stream, such as compaction, appear as one extra step per model. A query stopped before its
+  result keeps the partial counts. A response split over several messages is no longer counted twice.
+- **OpenAI Agents runs with tracing turned off record model, tokens and cost.** With `OPENAI_AGENTS_DISABLE_TRACING=1`,
+  `setTracingDisabled(true)` or `tracingDisabled` on the runner, a run arrived without any of them and without a
+  warning. They are now read from the run result, never with prompt or reply text, and the SDK warns once about what is
+  missing. A streamed run is now sent when its stream ends, so its model calls are included.
+
 ## [0.13.12] — 2026-12-31
 
 ### Fixed

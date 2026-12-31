@@ -34,6 +34,7 @@ import type { SpanHandle } from "../_internal/tracing";
 import { emitLlmSpan, emitToolSpan } from "../_agent-sdk-common/span-emitter";
 import { summarizeToolInput, summarizeToolOutput } from "../_agent-sdk-common/redaction";
 import { decomposeOpenAiMessages } from "../_agent-sdk-common/context-decomposer";
+import { noteLlmSpan } from "./run-usage";
 import type { RunnerEventLike, RunnerLike } from "./types";
 
 const ADAPTER = "openai-agents" as const;
@@ -78,7 +79,10 @@ export function installLlmAndToolInstrumentation(
         provider: typeof event.llm?.provider === "string" ? event.llm.provider : undefined,
         contextSegments: contextSegments.length > 0 ? contextSegments : undefined,
       });
-      if (handle !== null) llmStack.push(handle);
+      if (handle !== null) {
+        llmStack.push(handle);
+        noteLlmSpan(handle.span);
+      }
     },
     { fingerprint: "amund.openai-agents.llm_call_start" },
   );
