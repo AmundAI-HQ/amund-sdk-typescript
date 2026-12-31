@@ -12,6 +12,12 @@ because they are released in lockstep. Expect the numbers to diverge.
 
 ## [Unreleased]
 
+### Added
+
+- **A crash is told apart from a failure you declared.** When an exception ends a run and you set no outcome, the SDK
+  still records the run as failed, and now also says that the exception set it. If you call `setOutcome` or `setError`
+  first, your value is kept and nothing is added. Success rates do not change.
+
 ### Fixed
 
 - **Claude Agent SDK runs show the real output tokens and cost.** The add-on read usage from assistant messages, which

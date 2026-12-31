@@ -110,6 +110,8 @@ export interface TraceState {
   activeRetrieverSpans?: number;
   // Mutable outcome fields — set by `run()` callers via the returned handle.
   success?: boolean;
+  /** The SDK, not the developer, set `success` to false, because of an exception. */
+  crashed?: boolean;
   outcome?: string;
   errorMessage?: string;
   // Multi-turn attribution (MHQ-748). threadId groups traces in the same
@@ -501,6 +503,7 @@ function buildTraceFields(state: TraceState, rootSpan: SpanData): Record<string,
   if (rootSpan.duration_ms !== undefined) trace.duration_ms = rootSpan.duration_ms;
   if (rootSpan.error_message) trace.error_message = rootSpan.error_message;
   if (state.success !== undefined) trace.success = state.success;
+  if (state.crashed && state.success === false) trace.success_source = "exception";
   if (state.outcome !== undefined) trace.outcome = state.outcome;
   // MHQ-748/MHQ-751: multi-turn + cost-attribution dimensions. Field names
   // (`thread_id`/`user_id`/`user_metadata`) match the backend's
@@ -762,11 +765,13 @@ function buildRunHandle(state: TraceState): RunHandle {
     },
     setOutcome(success, outcome) {
       state.success = success;
+      state.crashed = false;
       if (outcome !== undefined) state.outcome = outcome;
     },
     setError(message) {
       state.errorMessage = message;
       state.success = false;
+      state.crashed = false;
     },
     _state: state,
   };
@@ -920,6 +925,16 @@ function endTrace(
   state.onHoldsReleased = finish;
 }
 
+/**
+ * Fail the trace because of an exception. A failure the developer already declared
+ * stays theirs.
+ */
+export function markCrashed(state: TraceState): void {
+  if (state.success === false) return;
+  state.success = false;
+  state.crashed = true;
+}
+
 function endTraceNow(
   state: TraceState,
   rootSpan: SpanData,
@@ -935,7 +950,7 @@ function endTraceNow(
     const msg = state.errorMessage ?? errToString(threwError);
     finalizeSpan(rootSpan, startMono, "failed", msg, threwError);
     // A crash is a fact, not a guess — failure metrics filter on success=false.
-    if (state.success === undefined) state.success = false;
+    if (state.success === undefined) markCrashed(state);
   } else if (state.errorMessage !== undefined) {
     finalizeSpan(rootSpan, startMono, "failed", state.errorMessage);
     // setError() already set state.success = false.
@@ -1058,7 +1073,8 @@ function sendRunStateMarker(state: TraceState, runState: RunState, reason?: RunS
   const rootView = { ...root };
   applyFrameworkRoot(stateView, rootView);
   const trace = buildTraceFields(stateView, rootView);
-  for (const key of ["success", "outcome", "prompts", "record_keys"]) delete trace[key];
+  for (const key of ["success", "success_source", "outcome", "prompts", "record_keys"])
+    delete trace[key];
   const source = state.sourceOverride || _source;
   shipEntry({
     trace: redactTraceDict(trace, redactionConfig),
@@ -1293,6 +1309,7 @@ export function setOutcome(success: boolean, outcome?: string): void {
   const state = getActiveTraceState();
   if (state === null) return;
   state.success = success;
+  state.crashed = false;
   if (outcome !== undefined) state.outcome = outcome;
 }
 
