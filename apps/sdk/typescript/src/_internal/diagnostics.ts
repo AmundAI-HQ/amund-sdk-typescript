@@ -108,6 +108,11 @@ export const REASON_AUTH_REJECTED = "auth_rejected";
 export const REASON_ENDPOINT_REJECTED = "endpoint_rejected";
 /** A send failed and the batch was dropped without further attempts. */
 export const REASON_SEND_FAILED = "send_failed";
+/**
+ * Sent, but no answer came in time. The server may well have saved it, so this is not a loss and
+ * the server keeps it out of its dropped total.
+ */
+export const REASON_UNCONFIRMED = "unconfirmed";
 // No breaker-open reason: the customer-telemetry transport has no circuit
 // breaker, and the breaker that does exist — this module's own — may not
 // report on itself (SDKDIAG-06). A constant here would be unreachable by
@@ -140,8 +145,6 @@ export interface DropDetail {
   host?: string;
   /** The send failed at the network layer (DNS, refused, reset, timeout), not with an HTTP answer. */
   unreachable?: boolean;
-  /** The data was sent but not answered in time, so the server may have saved it. */
-  timedOut?: boolean;
   /** A 429: the server's own sentence, naming the limit and its reset. A redirect or web page: what came back. */
   message?: string;
   /** A 429 only: seconds until Amund accepts data again. */
@@ -206,8 +209,8 @@ export function dropWarning(
   if (reason === REASON_ENDPOINT_REJECTED && detail?.message) {
     return `amund: ${count} dropped: ${detail.message}.`;
   }
-  if (detail?.timedOut) {
-    return `amund: no answer from the Amund API in time: ${count} counted as dropped, but they may have been received.`;
+  if (reason === REASON_UNCONFIRMED) {
+    return `amund: no answer from the Amund API in time: ${count} not confirmed. They may have been received.`;
   }
   if (detail?.unreachable && (reason === REASON_RETRY_EXHAUSTED || reason === REASON_SEND_FAILED)) {
     const host = detail.host ?? "the Amund API";

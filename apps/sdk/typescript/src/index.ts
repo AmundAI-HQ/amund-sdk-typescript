@@ -1030,6 +1030,7 @@ export function spanAsync<T>(
 const EMPTY_DELIVERY_STATS: DeliveryStats = {
   spansSent: 0,
   spansDropped: 0,
+  spansUnconfirmed: 0,
   inFlight: 0,
   queued: 0,
   lastExportError: null,
@@ -1048,8 +1049,8 @@ const _flushInner = absorbErrorsAsync(
 /**
  * Block until all queued events and in-flight batches finish exporting.
  * Returns `true` when uninitialized or when all queued batches were delivered
- * within `timeoutMs`; returns `false` on drop or timeout (amund-agile#615).
- * A drop that happened before the call is in `deliveryStats()` only.
+ * within `timeoutMs`; returns `false` on a drop, a timeout or an answer that never came
+ * (amund-agile#615). A drop that happened before the call is in `deliveryStats()` only.
  */
 export async function flush(timeoutMs?: number): Promise<boolean> {
   return (await _flushInner(timeoutMs)) === true;
